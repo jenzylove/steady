@@ -1,6 +1,6 @@
 version: "1"
 kind: miner
-id: steady-liquidity-anjoman
+id: 9620316
 slug: steady-liquidity-anjoman
 protocol: generic
 name: Steady Solana Pool Liquidity
