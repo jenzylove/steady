@@ -51,6 +51,8 @@ function payer(): typeof fetch {
 
 /** One paid answer. minerId pins a miner; omit it to let Telegraph route to its top ranked miner. Never throws. */
 export async function ask(intent: string, params: Record<string, unknown>, minerId?: string): Promise<Answer> {
+  // Routed asks (no pinned miner) settle in USDC on Monad when TELEGRAPH_SETTLE=monad.
+  if (!minerId && process.env.TELEGRAPH_SETTLE === "monad") return askMonad(intent, params);
   const t0 = Date.now();
   rollDay();
   if (spentUsd >= CAP_USD) {
