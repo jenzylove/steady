@@ -5,30 +5,17 @@ export default function Footer() {
   return (
     <footer className="foot">
       <div className="wrap">
-        <div className="foot-grid">
-          <div>
-            <p className="ink2" style={{ maxWidth: 360, fontSize: 15 }}>
-              Steady reads your Solana wallet from mainnet, hands you the fix to sign, and keeps watching it. It never holds your keys or moves anything without you.
-            </p>
-          </div>
-          <div className="foot-col">
-            <span className="kicker">Use it</span>
-            <Link href="/app">Check a wallet</Link>
-            <Link href="/check">Check a transaction</Link>
-            <Link href="/proof">Proof and ledger</Link>
-            <Link href="/miner">The miner</Link>
-          </div>
-          <div className="foot-col">
-            <span className="kicker">Elsewhere</span>
+        <div className="foot-row">
+          <p className="ink2" style={{ fontSize: 15 }}>Steady guards your Solana wallet. It never holds your keys.</p>
+          <nav className="foot-links" aria-label="Footer">
+            <Link href="/app">App</Link>
+            <Link href="/proof">Proof</Link>
             <a href="https://github.com/jenzylove/steady" target="_blank" rel="noreferrer">GitHub</a>
-            <a href="https://x.com/dollar782" target="_blank" rel="noreferrer">X @dollar782</a>
-            <a href="https://t.me/steadysol_bot" target="_blank" rel="noreferrer">Telegram bot</a>
-            <a href="https://telegraphprotocol.com" target="_blank" rel="noreferrer">Telegraph</a>
-          </div>
+            <a href="https://x.com/dollar782" target="_blank" rel="noreferrer">X</a>
+            <a href="https://t.me/steadysol_bot" target="_blank" rel="noreferrer">Telegram</a>
+          </nav>
         </div>
-        <p className="mute" style={{ fontSize: 13, marginTop: 48 }}>
-          Reads Solana mainnet. Pays Telegraph miners on testnet until Telegraph mainnet. Not investment advice.
-        </p>
+        <p className="mute" style={{ fontSize: 13, marginTop: 32 }}>Not investment advice.</p>
       </div>
       <div className="foot-word" aria-hidden="true">
         <span className="display">Steady</span>

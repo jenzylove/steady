@@ -24,11 +24,10 @@
 main { min-height: 70vh; }
 
 .foot { border-top: 1px solid var(--line); padding-top: 72px; overflow: hidden; }
-.foot-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 40px; }
-@media (max-width: 720px) { .foot-grid { grid-template-columns: 1fr 1fr; } .foot-grid > :first-child { grid-column: 1 / -1; } }
-.foot-col { display: flex; flex-direction: column; gap: 10px; }
-.foot-col a { text-decoration: none; color: var(--ink2); font-size: 15px; width: fit-content; }
-.foot-col a:hover { color: var(--vial-ink); }
+.foot-row { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; }
+.foot-links { display: flex; gap: 28px; flex-wrap: wrap; font-size: 15px; }
+.foot-links a { text-decoration: none; color: var(--ink2); font-size: 15px; width: fit-content; }
+.foot-links a:hover { color: var(--vial-ink); }
 .foot-word { position: relative; margin-top: 56px; display: flex; align-items: flex-end; justify-content: center; gap: 3vw; line-height: .78; color: var(--ink); }
 .foot-word .display { font-size: clamp(90px, 21vw, 300px); letter-spacing: -0.03em; transform: translateY(12%); }
 .foot-mark { color: var(--ink); display: none; }
