@@ -114,7 +114,7 @@ describe("settleDue and report", () => {
     await l.append({ ...due, frontier: { model: "m", verdict: false, value: 0.9, why: "guess" } });
     await l.append(late);
     const ctx = { now: () => new Date("2026-11-27T11:00:00.000Z") } as AdapterContext;
-    const rep = await settleDue(l, ctx, ctx.now(), async () => ({ value: 1.0002, source: SRC }));
+    const rep = await settleDue(l, ctx, ctx.now(), async () => ({ value: 1.0002, source: SRC }), null);
     expect(rep).toMatchObject({ settled: [due.id], notDue: 1 });
     const rows = summarize(l.load());
     const peg = rows.find((r) => r.kind === "peg_band")!;
@@ -129,7 +129,7 @@ describe("settleDue and report", () => {
     const p = buildPegBand({ symbol: "USDC", mint: "MINTMINT1", price: 1 }, NOW);
     await l.append(p);
     const now = new Date("2026-11-28T00:00:00.000Z");
-    const rep = await settleDue(l, { now: () => now } as AdapterContext, now, async () => { throw new Error("no price"); });
+    const rep = await settleDue(l, { now: () => now } as AdapterContext, now, async () => { throw new Error("no price"); }, null);
     expect(rep.failed).toHaveLength(1);
     expect(l.load()[0]!.settlement).toBeUndefined();
   });

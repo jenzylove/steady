@@ -1,5 +1,6 @@
 // Settle due predictions from fresh mainnet reads and score both records (hit or miss, absolute error on value).
 import type { Prediction } from "../engine/advice/types.js";
+import { askPrice, type PriceAsk } from "../guard/early.js";
 import type { AdapterContext, Source } from "../engine/types.js";
 import { exitCost } from "../engine/risk/exit.js";
 import { healthFactor } from "../engine/risk/health.js";
@@ -86,7 +87,7 @@ export async function readOutcome(ctx: AdapterContext, p: Prediction): Promise<{
 
 export interface SettleReport { settled: string[]; failed: { id: string; error: string }[]; notDue: number }
 
-export async function settleDue(ledger: Ledger, ctx: AdapterContext, now: Date = ctx.now(), read: typeof readOutcome = readOutcome): Promise<SettleReport> {
+export async function settleDue(ledger: Ledger, ctx: AdapterContext, now: Date = ctx.now(), read: typeof readOutcome = readOutcome, buyEvidence: PriceAsk | null = process.env.LEDGER_EVIDENCE === "off" ? null : askPrice): Promise<SettleReport> {
   const rep: SettleReport = { settled: [], failed: [], notDue: 0 };
   for (const e of ledger.load()) {
     if (e.settlement) continue;
@@ -94,6 +95,15 @@ export async function settleDue(ledger: Ledger, ctx: AdapterContext, now: Date =
     try {
       const r = await read(ctx, e.prediction);
       const outcome = outcomeFrom(e.prediction, r.value, r.source, now);
+      if (e.prediction.kind === "peg_band" && buyEvidence) {
+        // Buy independent resolution evidence: three Telegraph price miners must agree on the coin's price.
+        try {
+          const sym = String(e.prediction.params.symbol ?? "");
+          const q = await buyEvidence(sym);
+          const signals = q.answers.filter((a) => a.used && a.signalHash).map((a) => a.signalHash!);
+          outcome.evidence = { intent: "CRYPTO_PRICE_USD", value: q.agreed ? q.value : undefined, agreed: q.agreed, signals, costUsd: q.costUsd, matchesSource: q.agreed && q.value !== undefined ? Math.abs(q.value - r.value) / r.value < 0.01 : undefined };
+        } catch { /* evidence is extra; the settlement stands on the chain read */ }
+      }
       await ledger.settle(e.prediction.id, outcome, scoreBoth(e.prediction, outcome));
       rep.settled.push(e.prediction.id);
     } catch (err) { rep.failed.push({ id: e.prediction.id, error: (err as Error).message }); }

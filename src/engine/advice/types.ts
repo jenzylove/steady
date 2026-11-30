@@ -73,6 +73,8 @@ export interface Prediction {
   frontier?: { model: string; verdict: boolean; value?: number | undefined; why: string } | undefined;
   /** Second control: the same model given the same numbers Steady read at call time (not Steady's verdict or history). */
   frontierInformed?: { model: string; verdict: boolean; value?: number | undefined; why: string } | undefined;
-  outcome?: { verdict: boolean; value: number; settledAt: string; source: Source } | undefined;
+  outcome?: { verdict: boolean; value: number; settledAt: string; source: Source;
+    /** Resolution evidence bought from Telegraph at settlement (peg calls: CRYPTO_PRICE_USD from three miners). */
+    evidence?: { intent: string; value?: number | undefined; agreed: boolean; signals: string[]; costUsd: number; matchesSource?: boolean | undefined } | undefined } | undefined;
   usdAtStake?: number | undefined;
 }
