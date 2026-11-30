@@ -3,7 +3,7 @@
 <h1 align="center">Steady</h1>
 
 <p align="center"><b>Sign the rescue once. Steady sends it when your loan needs it.</b><br>
-Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the signed transaction, watches the loan, and sends it the moment health reaches your line. Telegraph price miners decide when to move early.</p>
+Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the signed transaction, watches the loan, and sends it the moment health reaches your line. Near the line, three Telegraph price miners are asked whether the market already puts the loan there; if all three agree, it moves early.</p>
 
 <p align="center">
 <a href="https://steady.jdollar.site">Live app</a> ·
@@ -16,7 +16,7 @@ Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the
 <p align="center">
 <img alt="Telegraph Season II" src="https://img.shields.io/badge/Telegraph-Season%20II-c6f432">
 <img alt="Solana mainnet reads" src="https://img.shields.io/badge/Solana-mainnet%20reads-14F195">
-<img alt="tests" src="https://img.shields.io/badge/tests-113%20passing-informational">
+<img alt="tests" src="https://img.shields.io/badge/tests-123%20passing-informational">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-lightgrey">
 </p>
 
@@ -24,7 +24,7 @@ Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the
 
 ## The first real rescue, Nov 30 2026
 
-A real Kamino loan on mainnet, armed with a line of 1.22. Health fell to 1.188. Steady sent the rescue the owner had signed earlier: it sold part of the SOL collateral and repaid 2.9547 USDC in one transaction. Steady never held a key.
+A live test on a real Kamino loan on mainnet, armed with a line of 1.22. The owner pushed the loan to the line with a 0.5 USDC borrow (health 1.238 to 1.188), the way a falling price would. Steady sent the rescue the owner had signed earlier: it sold part of the SOL collateral and repaid 2.9547 USDC in one transaction. Steady never held a key.
 
 | | Before | After |
 |---|---|---|
@@ -74,9 +74,9 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 | Miner for `LIQUIDITY_DEPTH_VERIFY_GENERAL`, registration 6203, active | [src/miner/](src/miner/), [miner/steady-liquidity.yaml](miner/steady-liquidity.yaml) |
 | 21 signed evaluation rows for three Solana intents, all eligible on the node | [docs/evaluator.md](docs/evaluator.md), [scripts/evalpool-make.ts](scripts/evalpool-make.ts) |
 
-**Missions:** Web3 Native and DeFi, Personal Agent, Asset Management.
+**Mission:** 14, Web3 Native and DeFi.
 
-**Network:** Solana mainnet for every read and simulation. Telegraph payments on Base Sepolia (test USDC); miner and evaluation material on the Telegraph testnet node (Ethereum Sepolia registry). Steady never holds keys for your wallet and never sends a transaction for you.
+**Network:** Solana mainnet for every read and simulation. Telegraph payments on Base Sepolia (test USDC); miner and evaluation material on the Telegraph testnet node (Ethereum Sepolia registry). Steady never holds keys for your wallet. The only transaction it ever sends is a Guard rescue you signed yourself, and you can cancel it with one signature.
 
 ## Measured, not guessed
 
