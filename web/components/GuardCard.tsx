@@ -104,7 +104,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
       const r = await post<Step>("/guard/prepare", { wallet, obligation, line }, 150_000);
       if (r.step === "create-nonce") { setNonceNote(r.note); setNeedNonce(true); setPhase("nonce"); }
       else { setPrepared(r); setNeedNonce(false); setPhase("rescue"); }
-    } catch (e) { setErr((e as Error).message); setPhase("idle"); }
+    } catch (e) { const m = (e as Error).message; setErr(/Solana error|-320dd|timed out|fetch failed/i.test(m) ? "Solana was slow to answer. Press the button again." : m); setPhase("idle"); }
   };
 
   const createNonce = async () => {

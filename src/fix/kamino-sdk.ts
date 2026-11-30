@@ -83,6 +83,14 @@ async function marketLuts(ctx: AdapterContext, reserves: string[]): Promise<Addr
 /** A durable nonce lifetime: the signed transaction stays valid until the nonce advances, so a rescue can be signed now and sent later. */
 export interface NonceLifetime { account: string; authority: string; value: string }
 
+/** Kamino needs the ledger time of the current slot; a fresh confirmed slot sometimes has no block time yet (RPC -32004), so retry, then use finalized. */
+async function ledgerNow(rpc: unknown) {
+  for (let i = 0; i < 3; i++) {
+    try { return await getCurrentLedgerInstant(rpc as never, "confirmed"); } catch { await new Promise((r) => setTimeout(r, 600)); }
+  }
+  return getCurrentLedgerInstant(rpc as never, "finalized");
+}
+
 /** Kamino flash repay data: 8 byte discriminator, u64 amount, u8 index of the flash borrow. A durable nonce puts AdvanceNonce first, so every index moves by one. */
 const FLASH_REPAY = Buffer.from([185, 117, 0, 203, 96, 245, 180, 186]);
 export function shiftFlashRepay(ixs: Instruction[], by: number): Instruction[] {
@@ -153,7 +161,7 @@ export async function kaminoRepay(ctx: AdapterContext, wallet: string, obligatio
   if (!opts.forceCollateral && walletBalance(positions, debtMint) >= amount) {
     const action = await KaminoAction.buildRepayTxns({
       kaminoMarket: market, amount: String(Math.round(amount * 10 ** reserve.stats.decimals)), reserveAddress: reserve.address, owner, obligation: ob,
-      useV2Ixs: true, scopeRefreshConfig: undefined, currentLedgerInstant: await getCurrentLedgerInstant(rpc as never), includeAtaIxs: true,
+      useV2Ixs: true, scopeRefreshConfig: undefined, currentLedgerInstant: await ledgerNow(rpc), includeAtaIxs: true,
     });
     return { route: "repay", transaction: await compile(ctx, wallet, KaminoAction.actionToIxs(action), luts, [], opts.nonce), summary: `Repays ${+amount.toFixed(4)} ${symbol} from your wallet.` };
   }
@@ -192,7 +200,7 @@ export async function kaminoRepay(ctx: AdapterContext, wallet: string, obligatio
     try {
       const res = await getRepayWithCollIxs({
         repayAmount: new Decimal(amount), isClosingPosition: false, collReserveAddress: address(coll.extra!.reserve as string), debtReserveAddress: reserve.address,
-        currentLedgerInstant: await getCurrentLedgerInstant(rpc as never), kaminoMarket: market, owner, obligation: ob, quoter, swapper,
+        currentLedgerInstant: await ledgerNow(rpc), kaminoMarket: market, owner, obligation: ob, quoter, swapper,
         referrer: none(), scopeRefreshIx: [], useV2Ixs: true, slippagePct: new Decimal(0.5), logger: () => {},
       } as never) as { ixs: Instruction[]; lookupTables: { address: Address; data: { addresses: Address[] } }[]; swapInputs: { inputAmountLamports: Decimal } }[];
       const best = res[0];
@@ -222,7 +230,7 @@ export async function kaminoWithdraw(ctx: AdapterContext, wallet: string, obliga
   const luts = await marketLuts(ctx, [...new Set(legs.map((p) => p.extra?.reserve as string).filter(Boolean))]);
   const action = await KaminoAction.buildWithdrawTxns({
     kaminoMarket: market, amount: String(Math.round(amount * 10 ** reserve.stats.decimals)), reserveAddress: reserve.address, owner: createNoopSigner(address(wallet)), obligation: ob,
-    useV2Ixs: true, scopeRefreshConfig: undefined, currentLedgerInstant: await getCurrentLedgerInstant(rpcFor(ctx) as never), includeAtaIxs: true,
+    useV2Ixs: true, scopeRefreshConfig: undefined, currentLedgerInstant: await ledgerNow(rpcFor(ctx)), includeAtaIxs: true,
   } as never);
   return { route: "withdraw", transaction: await compile(ctx, wallet, KaminoAction.actionToIxs(action), luts), summary: `Withdraws ${+amount.toFixed(4)} ${symbol} to your wallet.` };
 }
