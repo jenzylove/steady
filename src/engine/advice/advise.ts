@@ -54,7 +54,10 @@ export async function rateOpportunities(r: AdapterResult, ctx: AdapterContext, o
   let cost = 0;
   for (const p of idle) {
     const sym = STABLES[p.mint!]!;
-    const best = rates.filter((x) => x.symbol === sym).sort((a, b) => b.apy - a.apy)[0];
+    const top = rates.filter((x) => x.symbol === sym).sort((a, b) => b.apy - a.apy)[0];
+    // Only Kamino deposits have a builder today. The headline names the market the fix pays into, so title and fix always agree.
+    const buildable = rates.filter((x) => x.symbol === sym && x.protocol === "kamino" && x.apy >= 1).sort((a, b) => b.apy - a.apy)[0];
+    const best = buildable ?? top;
     if (!best || best.apy < 1) continue;
     const evidence: Evidence[] = [];
     if (opts.telegraph) {
@@ -69,14 +72,12 @@ export async function rateOpportunities(r: AdapterResult, ctx: AdapterContext, o
       cost += q.costUsd;
       for (const a of q.answers) evidence.push(toEvidence(a, a.result ? `supply APY ${String(a.result.supply_apy)}%` : a.error ?? "no answer"));
     }
-    const buildable = rates.filter((x) => x.symbol === sym && x.protocol === "kamino" && x.apy >= 1).sort((a, b) => b.apy - a.apy)[0];
     const yearly = (p.usd! * best.apy) / 100;
     out.push({
       id: `opportunity:better_rate:${p.mint}`, kind: "opportunity", code: "better_rate", severity: "info",
       title: `${p.amount.toFixed(2)} ${sym} is idle; ${best.protocol} pays ${best.apy.toFixed(2)}% (about $${yearly.toFixed(0)} a year)`,
-      numbers: { symbol: sym, idleUsd: Math.round(p.usd! * 100) / 100, apy: Math.round(best.apy * 100) / 100, protocol: best.protocol, yearlyUsd: Math.round(yearly) },
+      numbers: { symbol: sym, idleUsd: Math.round(p.usd! * 100) / 100, apy: Math.round(best.apy * 100) / 100, protocol: best.protocol, yearlyUsd: Math.round(yearly), ...(top && top.protocol !== best.protocol && top.apy > best.apy ? { higherElsewhereProtocol: top.protocol, higherElsewhereApy: Math.round(top.apy * 100) / 100 } : {}) },
       sources: [...p.sources, best.source], evidence,
-      // Only Kamino deposits have a builder today, so the prepared fix uses the best Kamino rate even when another market pays more.
       ...(buildable ? { fix: { action: "deposit", protocol: "kamino", mintIn: p.mint!, amount: p.amount, reason: `Deposit idle ${sym} into Kamino at ${buildable.apy.toFixed(2)}%` } } : {}),
     });
   }

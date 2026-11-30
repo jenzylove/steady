@@ -50,3 +50,21 @@ describe("Kamino rate comes from the main market", () => {
     expect(rates[0]!.source.ref).toContain("7u3HeHxYDLhnCoErrtycNokbQYbWGzLs6JSDqGAv5PfF");
   });
 });
+
+describe("rate headline names the market the fix pays into", () => {
+  it("says Kamino and its rate when Save pays more but only Kamino can be built", async () => {
+    const kamino = [{ reserve: "deep", liquidityToken: "USDC", supplyApy: "0.0417", totalSupplyUsd: "164000000" }];
+    const llama = { data: [{ chain: "Solana", project: "save", symbol: "USDC", tvlUsd: 5e7, apy: 4.83, pool: "p1" }] };
+    const ctx = { fetch: async (u: string) => ({ json: async () => (String(u).includes("kamino.finance") ? kamino : llama) }), now: () => new Date("2026-11-30T00:00:00Z") } as any;
+    const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    const r = { positions: [{ protocol: "wallet", kind: "token", mint: usdc, symbol: "USDC", amount: 1000, usd: 1000, sources: [] }], loans: [], gaps: [] } as any;
+    const { rateOpportunities } = await import("./advise.js");
+    const { findings } = await rateOpportunities(r, ctx, { telegraph: false });
+    expect(findings).toHaveLength(1);
+    const f = findings[0]!;
+    expect(f.title).toContain("kamino pays 4.17%");
+    expect(f.title).not.toContain("save");
+    expect(f.fix?.reason).toContain("Kamino at 4.17%");
+    expect(f.numbers).toMatchObject({ protocol: "kamino", apy: 4.17, higherElsewhereProtocol: "save", higherElsewhereApy: 4.83 });
+  });
+});
