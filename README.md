@@ -33,7 +33,7 @@ A real Kamino loan on mainnet, armed with a line of 1.22. Health fell to 1.188. 
 
 - Transaction: [2Nkmhw9H…3yhH3 on Solscan](https://solscan.io/tx/2Nkmhw9Hsn3yvEtJnKC4uPKg9UGh42XhgVdmSA3UCZ6W9PpARTYHjFx1ZoXq2CQjvfMWiTJEUeZNHtWLqbg3yhH3), slot 475692597
 - The Telegram bot sent the alert in the same minute.
-- A second, independent Telegraph miner (node 8453, `CRYPTO_TRANSFER_VERIFY_GENERAL`) confirmed it settled, for $0.01 (signal `0x5760893f…2d22b3d`).
+- A second, independent Telegraph miner, [Truvian](https://truvian.xyz) (node 8453, `CRYPTO_TRANSFER_VERIFY_GENERAL`), confirmed it settled, for $0.01 (signal `0x5760893f…2d22b3d`).
 
 On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B of it long SOL. Most of those people could see their health number. Nobody told them what to do about it, and nobody watched it for them.
 
@@ -65,6 +65,7 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 |---|---|
 | `CRYPTO_PRICE_USD` from three miners near the line; the rescue fires early only if all three agree within 1% and the market price already puts the loan at the line | [src/guard/early.ts](src/guard/early.ts) |
 | `CRYPTO_TRANSFER_VERIFY_GENERAL` on node 8453 confirms each fired rescue settled | [src/guard/routes.ts](src/guard/routes.ts) |
+| Partner: [Truvian](https://truvian.xyz) confirms every fired rescue with its miner (node 8453), and Truvian uses Steady's miner (node 7420317) for Solana pool liquidity in its token checks | [src/guard/routes.ts](src/guard/routes.ts), [src/miner/](src/miner/) |
 | Paid asks over x402 (Base Sepolia test USDC, $0.05 cap per answer, daily cap that resets at 00:00 UTC) | [src/telegraph/client.ts](src/telegraph/client.ts) |
 | `NEWS_SEARCH_GENERAL` per protocol held, judged by code | [src/engine/advice/advise.ts](src/engine/advice/advise.ts) |
 | `CRYPTO_YIELD_RATE_GENERAL` checked against the public rate | [src/engine/advice/advise.ts](src/engine/advice/advise.ts) |
