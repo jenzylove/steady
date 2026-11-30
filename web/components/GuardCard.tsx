@@ -157,9 +157,9 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
     : `Early fire is off for ${collateral}: Telegraph's price miners do not quote it yet. The guard still fires at your line.`;
 
   const connectNote = !isOwner ? (
-    <div className="g-note">
-      <p>Connect this wallet to arm a guard.{w.connected && signer ? ` Phantom is connected to ${short(signer)}, not ${short(wallet)}. Switch accounts in Phantom.` : ""}</p>
-      {!w.connected && <button className="btn btn-ghost btn-sm" onClick={() => w.connectPhantom()}>{w.installed ? "Connect Phantom" : "Get Phantom"}</button>}
+    <div className="sign-row">
+      {!w.connected && <button className="btn" onClick={() => w.connectPhantom()}><span className="bub" /> {w.installed ? "Connect Phantom to arm" : "Get Phantom"}</button>}
+      {w.connected && signer && <span className="mute" style={{ fontSize: 14 }}>Phantom is on {short(signer)}, not {short(wallet)}. Switch accounts in Phantom.</span>}
     </div>
   ) : null;
 
@@ -235,9 +235,6 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
     );
   }
 
-  const step1 = needNonce === false ? "done" : phase === "nonce" ? "now" : needNonce === true ? "todo" : "maybe";
-  const step2 = phase === "rescue" ? "now" : "todo";
-  const mark = (s: string) => s === "done" ? "Done" : s === "now" ? "Now" : s === "maybe" ? "If needed" : "Next";
   return (
     <div className="guard" data-testid="guard-arm">
       <div className="g-head">
@@ -257,13 +254,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
       <p className="ink2" style={{ fontSize: 16, marginTop: 12 }}>
         {prepared ? prepared.guard.summary : `When health falls to ${fx(line)}, Steady sends the rescue you signed today. It sells some of your ${collateral} to repay part of the debt, so the loan stays out of liquidation. You can cancel any time.`}
       </p>
-      <p className="mute" style={{ fontSize: 14, marginTop: 8 }}>Steady never holds a key. The rescue you sign can only repay your own debt from this loan&apos;s own collateral.</p>
-      <p className="mute" style={{ fontSize: 14, marginTop: 6 }}>{coverageNote}</p>
-
-      <ol className="g-steps">
-        <li className={step1}><span className="mono">1</span><span><strong>Create your guard account</strong> <span className="mute">{needNonce === false ? "Already exists." : "Only if needed. About 0.0015 SOL rent, returned when you cancel."}</span></span><span className="tag">{mark(step1)}</span></li>
-        <li className={step2}><span className="mono">2</span><span><strong>Sign the rescue</strong> <span className="mute">Phantom will not send it. Steady keeps it and sends it only at your line.</span></span><span className="tag">{mark(step2)}</span></li>
-      </ol>
+      <p className="mute" style={{ fontSize: 14, marginTop: 8 }}>Steady never holds a key. {covered ? "If all three Telegraph price miners agree the market already puts the loan at your line, it fires sooner." : coverageNote}</p>
 
       {!loaded ? <p className="mute" style={{ fontSize: 14 }}><span className="live-dot" /> Checking for an existing guard</p> : (
         isOwner ? (
