@@ -123,7 +123,8 @@ export async function quorum<T>(opts: {
 }): Promise<QuorumResult<T>> {
   const pinned = opts.pinned ?? (await minersFor(opts.intent, 3)).map((m) => m.id);
   const plan: { role: Role; miner?: string }[] = [{ role: "answer" }, ...pinned.slice(0, 2).map((m, i) => ({ role: (i === 0 ? "verify" : "compare") as Role, miner: m }))];
-  const raw = await Promise.all(plan.map((p) => ask(opts.intent, opts.params, p.miner)));
+  // The routed answer can settle on Monad (TELEGRAPH_SETTLE=monad); pinned verify and compare asks stay on the node.
+  const raw = await Promise.all(plan.map((p) => (!p.miner && process.env.TELEGRAPH_SETTLE === "monad" ? askMonad(opts.intent, opts.params) : ask(opts.intent, opts.params, p.miner))));
   const answers: QuorumAnswer<T>[] = raw.map((a, i): QuorumAnswer<T> => {
     const role = plan[i]?.role ?? "answer";
     if (!a.ok || !a.result) return { ...a, role, used: false, rejectReason: a.error || "no result" };
