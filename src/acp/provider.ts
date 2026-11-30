@@ -48,6 +48,7 @@ export async function checkWallet(wallet: string): Promise<string> {
 }
 
 const requirements = new Map<string, Record<string, unknown>>();
+const budgeted = new Set<string>(), delivered = new Set<string>();
 
 async function handle(e: any): Promise<void> {
   const id = String(e.jobId ?? ""), chain = String(e.chainId ?? "");
@@ -55,11 +56,13 @@ async function handle(e: any): Promise<void> {
   console.log(`[acp] event job ${id} status ${e.status} tools ${tools.join(",")} ${e.entry?.event?.type ?? e.entry?.contentType ?? ""}`);
   const req = requirementOf(e);
   if (req) requirements.set(id, req);
-  if (tools.includes("setbudget")) {
+  if (tools.includes("setbudget") && !budgeted.has(id)) {
+    budgeted.add(id);
     await acp(["provider", "set-budget", "--job-id", id, "--amount", String(PRICE), "--chain-id", chain]);
     console.log(`[acp] job ${id}: budget ${PRICE} USDC`);
   }
-  if (tools.includes("submit")) {
+  if (tools.includes("submit") && !delivered.has(id)) {
+    delivered.add(id);
     const r = requirements.get(id) ?? (await acp(["job", "history", "--job-id", id, "--chain-id", chain]).then((h: any) => requirementOf({ entry: (h.messages ?? h.entries ?? []).find((m: any) => m.contentType === "requirement") })).catch(() => undefined));
     const wallet = walletIn(r);
     const deliverable = wallet ? await checkWallet(wallet) : JSON.stringify({ ok: false, reason: "send a Solana wallet address as {\"wallet\": \"...\"}" });
