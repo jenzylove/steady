@@ -57,6 +57,9 @@ export function nodeMinerBlock(all: any[]) {
   const rivals = all.filter((m) => (m.supported_intents ?? []).includes(LIQ_INTENT));
   if (!me) return { found: false as const, rivals: rivals.length };
   const score = (me.scores ?? []).find((s: any) => s.intent_id === LIQ_INTENT);
+  // The newest epoch the node has scored anyone in: how far behind our own last score is.
+  const seen = all.flatMap((m) => [m.last_scored_epoch, ...(m.scores ?? []).map((s: any) => s.epoch_id)]).map(Number).filter((n) => Number.isFinite(n));
+  const latestEpoch = seen.length ? Math.max(...seen) : null;
   return {
     found: true as const,
     id: STEADY_MINER_ID,
@@ -67,6 +70,9 @@ export function nodeMinerBlock(all: any[]) {
     rank: typeof score?.rank === "number" ? score.rank : null,
     score: typeof score?.score === "number" ? score.score : null,
     epoch: score?.epoch_id ?? null,
+    scoredAt: typeof score?.scored_at === "string" ? score.scored_at : null,
+    latestEpoch,
+    epochsBehind: typeof score?.epoch_id === "number" && latestEpoch !== null ? Math.max(0, latestEpoch - score.epoch_id) : null,
     rivals: rivals.length,
   };
 }

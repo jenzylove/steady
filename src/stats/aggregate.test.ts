@@ -22,6 +22,14 @@ describe("stats", () => {
     expect(nodeMinerBlock(all)).toMatchObject({ found: true, status: "active", requestsServed: 0, scored: false, rank: null, rivals: 2 });
     expect(evalBlock({ rows: [{ intent_id: "A", status: "eligible" }, { intent_id: "A", status: "pending" }] })).toMatchObject({ rows: 2, eligible: 1, byIntent: { A: 2 } });
   });
+  it("reports the epoch and date of our score and how far behind the network it is", () => {
+    const L = "LIQUIDITY_DEPTH_VERIFY_GENERAL";
+    const all = [
+      { id: "7420317", supported_intents: [L], scored: true, last_scored_epoch: 67, scores: [{ intent_id: L, epoch_id: 67, rank: 4, score: 0.7811, scored_at: "2026-11-27T17:00:10Z" }] },
+      { id: "9", supported_intents: [L], scored: true, last_scored_epoch: 85, scores: [{ intent_id: L, epoch_id: 85, rank: 1, score: 0.2 }] },
+    ];
+    expect(nodeMinerBlock(all)).toMatchObject({ rank: 4, score: 0.7811, epoch: 67, scoredAt: "2026-11-27T17:00:10Z", latestEpoch: 85, epochsBehind: 18 });
+  });
   it("never throws when sources are down, and keeps the last good value", async () => {
     let up = true;
     let t = 0;

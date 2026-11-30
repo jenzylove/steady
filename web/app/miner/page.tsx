@@ -63,9 +63,12 @@ export default function MinerPage() {
       <div className="mstat">
         <div><span className="kicker">On Telegraph</span><span className="mstat-v">{node ? (node.status === "active" ? "Active" : node.status) : s ? "Not listed" : "…"}</span><span className="mute">{node?.registeredAt ? `since ${new Date(node.registeredAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : "checking the node"}</span></div>
         <div><span className="kicker">Paid requests via Telegraph</span><span className="mstat-v">{node ? num(node.requestsServed) : "…"}</span><span className="mute">{node ? (node.requestsServed ? "as the node counts them" : "none routed to it yet") : ""}</span></div>
-        <div><span className="kicker">Score on this intent</span><span className="mstat-v">{node ? (node.scored && node.rank != null ? `#${node.rank}` : "Not yet") : "…"}</span><span className="mute">{node ? `${node.scored && node.score != null ? `score ${node.score}, ` : "Telegraph scores each epoch; "}${node.rivals} miners on this intent` : ""}</span></div>
+        <div><span className="kicker">Score on this intent</span><span className="mstat-v">{node ? (node.scored && node.rank != null ? `#${node.rank}` : "Not yet") : "…"}</span><span className="mute">{node ? `${node.scored && node.score != null ? `${node.epoch != null ? `at epoch ${node.epoch}${node.scoredAt ? ` (${new Date(node.scoredAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })})` : ""}, ` : ""}score ${node.score}, ` : "Telegraph scores each epoch; "}${node.rivals} miners on this intent` : ""}</span></div>
         <div><span className="kicker">Answers to other callers</span><span className="mstat-v">{miner ? num(miner.answers) : "…"}</span><span className="mute">{miner ? `since the miner restarted ${ago(miner.since)}; this page is not counted` : ""}</span></div>
       </div>
+      {node && node.scored && node.rank != null && node.epoch != null && node.latestEpoch != null && (node.epochsBehind ?? 0) > 2 && (
+        <p className="mute" style={{ fontSize: 14, marginTop: 10 }}>This rank is not current. Telegraph last scored this miner at epoch {node.epoch}{node.scoredAt ? ` on ${new Date(node.scoredAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : ""}, and the network is now at epoch {node.latestEpoch}. It has not been scored since.</p>
+      )}
       {s && <p className="mute mono" style={{ fontSize: 12, marginTop: 10, overflowWrap: "anywhere" }}>Node figures read {ago(s.node.at)} from {NODE}/api/miners. Answers counted by the miner since it last restarted.</p>}
 
       <section style={{ marginTop: 72 }}>
