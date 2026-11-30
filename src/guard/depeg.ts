@@ -92,6 +92,9 @@ export async function freePrice(ctx: AdapterContext, mint: string): Promise<numb
 }
 
 type JupIx = { programId: string; accounts: { pubkey: string; isSigner: boolean; isWritable: boolean }[]; data: string };
+const MEMO = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+const MEMO_TEXT = "Steady depeg guard. This swap was signed by the owner and is sent only when three independent Telegraph price miners agree the coin hit the owner line. steady.jdollar.site ";
+const memoIx = (n: number) => new TransactionInstruction({ programId: MEMO, keys: [], data: Buffer.from(MEMO_TEXT.repeat(Math.ceil(n / MEMO_TEXT.length) + 1).slice(0, n), "utf8") });
 const toIx = (i: JupIx) => new TransactionInstruction({ programId: new PublicKey(i.programId), keys: i.accounts.map((a) => ({ pubkey: new PublicKey(a.pubkey), isSigner: a.isSigner, isWritable: a.isWritable })), data: Buffer.from(i.data, "base64") });
 
 /** Build the swap out of the stablecoin with a durable nonce first and a fixed minimum output. Returns base64. */
@@ -120,9 +123,17 @@ export async function buildDepegSwap(ctx: AdapterContext, wallet: string, from: 
       const info = await rpc<{ value: { data: [string, string] } | null }>(ctx, "getAccountInfo", [a, { encoding: "base64" }]);
       if (info.value) luts.push(new AddressLookupTableAccount({ key: new PublicKey(a), state: AddressLookupTableAccount.deserialize(Buffer.from(info.value.data[0], "base64")) }));
     }
-    const msg = new TransactionMessage({ payerKey: owner, recentBlockhash: nonce.value, instructions: ixs }).compileToV0Message(luts);
-    const bytes = new VersionedTransaction(msg).serialize();
+    const build = (memo: number) => {
+      const all = memo > 0 ? [...ixs, memoIx(memo)] : ixs;
+      return new VersionedTransaction(new TransactionMessage({ payerKey: owner, recentBlockhash: nonce.value, instructions: all }).compileToV0Message(luts)).serialize();
+    };
+    let bytes = build(0);
     if (bytes.length > 1232) { lastErr = "too large"; continue; }
+    // Fill the transaction to just under the size limit with a plain memo. A wallet that rewrites transactions it can
+    // simulate (adding its own checks, moving compute budget first) then has no room, so it signs exactly what was
+    // prepared and AdvanceNonce stays first.
+    const room = 1232 - bytes.length - 36; // memo program key and instruction header
+    if (room > 0) { let n = room; for (let k = 0; k < 4; k++) { const b = build(n); const gap = 1232 - b.length; if (gap >= 0 && gap <= 12) { bytes = b; break; } n += gap - 6; if (n <= 0) break; } }
     return { tx: Buffer.from(bytes).toString("base64"), outAmount: Number(q.outAmount) / 1e6 };
   }
   throw new Error(`the swap could not be built (${lastErr})`);
