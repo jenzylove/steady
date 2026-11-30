@@ -38,6 +38,8 @@ export interface Guard {
   status: GuardStatus;
   createdAt: string;
   lastHealth?: number | undefined;
+  missedReads?: number | undefined; // consecutive reads that did not find the loan
+
   lastCheckedAt?: string | undefined;
   lastSimOk?: boolean | undefined;
   lastSimAt?: string | undefined;
@@ -232,17 +234,25 @@ export function rpcFireDeps(ctx: AdapterContext): FireDeps {
 export async function tick(ctx: AdapterContext, gs: Guard[], deps: FireDeps, early: (g: Guard, health: number) => Promise<string | null> = async () => null, simEveryMs = 30 * 60_000): Promise<Guard[]> {
   const changed: Guard[] = [];
   const sim1 = deps.simulate ?? ((tx: string) => simulateSigned(ctx, tx));
-  for (const g of gs.filter((x) => x.status === "armed" && x.signedTx)) {
+  // A guard stood down by a read that missed the loan comes back if the loan is still open (one bad read must not disarm it).
+  const misread = (x: Guard) => x.status === "cancelled" && !!x.signedTx && x.events.at(-1)?.note === "the loan is closed or has no debt";
+  for (const g of gs.filter((x) => (x.status === "armed" || misread(x)) && x.signedTx)) {
     const now = new Date();
     try {
       const h0 = deps.health ? await deps.health(g) : await readKaminoLoan(ctx, g.wallet, g.obligation).then(({ loan }) => (loan && loan.borrows.length ? healthFactor(loan) : null));
-      if (h0 === null) { g.status = "cancelled"; g.events.push({ at: now.toISOString(), kind: "cancelled", note: "the loan is closed or has no debt" }); changed.push(g); continue; }
+      if (h0 === null) {
+        if (g.status !== "armed") continue;
+        g.missedReads = (g.missedReads ?? 0) + 1;
+        if (g.missedReads < 3) { g.lastCheckedAt = now.toISOString(); continue; }
+        g.status = "cancelled"; g.events.push({ at: now.toISOString(), kind: "cancelled", note: "the loan is closed or has no debt" }); changed.push(g); continue; }
+      g.missedReads = 0;
+      if (g.status !== "armed") { g.status = "armed"; g.events.push({ at: now.toISOString(), kind: "armed", note: "the loan is still open, so the guard is back on (an earlier read missed it)" }); changed.push(g); }
       const h = h0;
       g.lastHealth = h; g.lastCheckedAt = now.toISOString();
       const earlyReason = h > g.line ? await early(g, h) : null;
       if (h <= g.line || earlyReason) {
         const sim = await sim1(g.signedTx!);
-        if (!sim.ok) { g.status = "stale"; g.lastSimOk = false; g.events.push({ at: now.toISOString(), kind: "stale", note: `health ${h.toFixed(3)} hit the line but the signed rescue no longer lands (${sim.err}); use the fix now` }); changed.push(g); continue; }
+        if (!sim.ok) { g.status = "stale"; g.lastSimOk = false; g.events.push({ at: now.toISOString(), kind: "stale", note: `health ${h.toFixed(3)} hit the line but the signed rescue no longer lands; use the fix now` }); changed.push(g); continue; }
         if (earlyReason) g.events.push({ at: now.toISOString(), kind: "early", note: earlyReason });
         const sig = await deps.send(g.signedTx!);
         const ok = await deps.confirm(sig);
@@ -253,7 +263,7 @@ export async function tick(ctx: AdapterContext, gs: Guard[], deps: FireDeps, ear
       if (!g.lastSimAt || now.getTime() - Date.parse(g.lastSimAt) > simEveryMs) {
         const sim = await sim1(g.signedTx!);
         g.lastSimAt = now.toISOString(); g.lastSimOk = sim.ok;
-        if (!sim.ok) { g.status = "stale"; g.events.push({ at: now.toISOString(), kind: "stale", note: `the signed rescue stopped landing (${sim.err}); re-arm to refresh it` }); }
+        if (!sim.ok) { g.status = "stale"; g.events.push({ at: now.toISOString(), kind: "stale", note: `the signed rescue stopped landing; re-arm to refresh it` }); }
         changed.push(g);
       }
     } catch (e) {

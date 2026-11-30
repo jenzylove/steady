@@ -83,9 +83,14 @@ describe("the watcher", () => {
     await tick(ctx, [g], { send: async (t) => { sent.push(t); return "S"; }, confirm: async () => true, health: async () => 1.25, simulate: async () => ({ ok: true }) }, async () => "USDT trades at $0.96 on Jupiter while the oracle says $1.00");
     expect(sent).toEqual(["AAA"]); expect(g.events.some((e) => e.kind === "early")).toBe(true);
   });
-  it("stands down when the loan is closed", async () => {
+  it("stands down only after three reads miss the loan, and comes back if it is still open", async () => {
     const g = armed();
-    await tick(ctx, [g], { send: async () => "x", confirm: async () => true, health: async () => null });
+    const gone = { send: async () => "x", confirm: async () => true, health: async () => null };
+    await tick(ctx, [g], gone); await tick(ctx, [g], gone);
+    expect(g.status).toBe("armed");
+    await tick(ctx, [g], gone);
     expect(g.status).toBe("cancelled");
+    await tick(ctx, [g], { ...gone, health: async () => 1.5, simulate: async () => ({ ok: true, logs: [] }) });
+    expect(g.status).toBe("armed");
   });
 });
