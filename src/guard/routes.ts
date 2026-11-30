@@ -1,6 +1,7 @@
 // HTTP routes and the background watcher for Steady Guard. Mounted by the API server.
 import type { IncomingMessage } from "node:http";
 import { askQuery } from "../telegraph/client.js";
+import { STABLES, stableBalance, armDepeg, findDepeg, loadDepegs, prepareDepeg, saveDepegs, tickDepeg, type DepegGuard } from "./depeg.js";
 import type { AdapterContext } from "../engine/types.js";
 import { isAddress } from "../presign/check.js";
 import { healthFactor } from "../engine/risk/health.js";
@@ -12,6 +13,7 @@ import {
 import { ASK_EVERY_MS, decideEarly } from "./early.js";
 
 type Reply = { status: number; body: unknown };
+const pubD = (d: DepegGuard) => { const { signedTx: _s, ...rest } = d; return { ...rest, signed: !!d.signedTx }; };
 const pub = (g: Guard) => { const { signedTx: _s, ...rest } = g; return { ...rest, signed: !!g.signedTx }; };
 
 /** Handles /guard routes; returns null when the path is not a guard route. */
@@ -30,7 +32,10 @@ export async function guardRoute(ctx: AdapterContext, req: IncomingMessage, url:
     const k = process.env.GUARD_EVENTS_KEY;
     if (!k || req.headers["x-steady-key"] !== k) return { status: 401, body: { error: "not allowed" } };
     const after = url.searchParams.get("after") ?? "1970";
-    const events = gs.flatMap((g) => g.events.filter((e) => e.at > after).map((e) => ({ wallet: g.wallet, obligation: g.obligation, line: g.line, ...e })));
+    const events = [
+      ...gs.flatMap((g) => g.events.filter((e) => e.at > after).map((e) => ({ wallet: g.wallet, obligation: g.obligation, line: g.line, ...e }))),
+      ...loadDepegs().flatMap((d) => d.events.filter((e) => e.at > after && e.kind !== "check").map((e) => ({ wallet: d.wallet, obligation: `depeg:${d.symbol}`, line: d.line, depeg: d.symbol, ...e }))),
+    ];
     return { status: 200, body: { events: events.sort((a, b) => a.at.localeCompare(b.at)) } };
   }
 
@@ -63,6 +68,37 @@ export async function guardRoute(ctx: AdapterContext, req: IncomingMessage, url:
     return { status: 200, body: { guard: pub(g), memo: await sign({ guard: pub(g) }) } };
   }
 
+  // ---------- depeg guard ----------
+  if (req.method === "GET" && url.pathname === "/guard/depeg") {
+    const wallet = url.searchParams.get("wallet") ?? "";
+    if (!isAddress(wallet)) return { status: 400, body: { error: "wallet is required" } };
+    const balances: Record<string, number> = {};
+    await Promise.all(Object.entries(STABLES).map(async ([s, v]) => { try { balances[s] = await stableBalance(ctx, wallet, v.mint); } catch { balances[s] = 0; } }));
+    return { status: 200, body: { guards: loadDepegs().filter((d) => d.wallet === wallet).map(pubD), nonceAccount: await nonceAddress(wallet), balances } };
+  }
+  if (req.method === "POST" && url.pathname === "/guard/depeg/prepare") {
+    const { wallet, symbol, amount, line } = await body();
+    if (!isAddress(wallet) || typeof symbol !== "string" || typeof amount !== "number" || typeof line !== "number") return { status: 400, body: { error: "wallet, symbol, amount and line are required" } };
+    if (!allow()) return { status: 429, body: { error: "free daily limit reached" } };
+    const ds = loadDepegs();
+    try {
+      const r = await prepareDepeg(ctx, wallet, symbol, amount, line, ds);
+      if (r.step === "sign-swap") { saveDepegs(ds); return { status: 200, body: { step: r.step, transaction: r.transaction, guard: pubD(r.guard) } }; }
+      return { status: 200, body: r };
+    } catch (e) { console.log("depeg prepare", String((e as Error).message ?? e).slice(0, 200)); return { status: 400, body: { error: String((e as Error).message ?? e).slice(0, 200) } }; }
+  }
+  if (req.method === "POST" && url.pathname === "/guard/depeg/arm") {
+    const { wallet, symbol, signed } = await body();
+    if (!isAddress(wallet) || typeof symbol !== "string" || typeof signed !== "string") return { status: 400, body: { error: "wallet, symbol and signed are required" } };
+    const ds = loadDepegs();
+    const g = findDepeg(ds, wallet, symbol.toUpperCase());
+    if (!g || g.status !== "prepared") return { status: 404, body: { error: "no prepared swap for this coin; prepare it first" } };
+    const r = await armDepeg(ctx, ds, g, signed);
+    if (!r.ok) return { status: 400, body: { error: r.reason } };
+    saveDepegs(ds); bump("depegArmed");
+    return { status: 200, body: { guard: pubD(g) } };
+  }
+
   if (req.method === "POST" && url.pathname === "/guard/cancel") {
     const { wallet } = await body();
     if (!isAddress(wallet)) return { status: 400, body: { error: "wallet is required" } };
@@ -70,6 +106,7 @@ export async function guardRoute(ctx: AdapterContext, req: IncomingMessage, url:
     if (!n) {
       for (const g of gs.filter((x) => x.wallet === wallet && (x.status === "armed" || x.status === "prepared" || x.status === "stale"))) { g.status = "cancelled"; g.events.push({ at: new Date().toISOString(), kind: "cancelled", note: "nonce account closed by the owner" }); }
       saveGuards(gs);
+      const ds = loadDepegs(); for (const d of ds.filter((x) => x.wallet === wallet && (x.status === "armed" || x.status === "prepared" || x.status === "stale"))) { d.status = "cancelled"; d.events.push({ at: new Date().toISOString(), kind: "cancelled", note: "guard account closed by the owner" }); } saveDepegs(ds);
       return { status: 200, body: { cancelled: true } };
     }
     return { status: 200, body: { transaction: await nonceCloseTx(ctx, wallet), note: "Sign and send to close the nonce account. That cancels the signed rescue for good and returns the rent." } };
@@ -103,6 +140,8 @@ export function startGuardJobs(ctx: AdapterContext, everyMs = 45_000): void {
     if (running) return; running = true;
     try {
       const gs = loadGuards();
+      const ds = loadDepegs();
+      if (ds.some((d) => d.status === "armed")) { const ch = await tickDepeg(ctx, ds, deps); for (const d of ch) if (d.status === "fired") bump("depegFires"); if (ch.length) saveDepegs(ds); }
       const confirmLater = gs.filter((g) => g.status === "fired" && g.firedSignature && !g.independent && (g.independentTries ?? 0) < 3);
       if (!gs.some((g) => g.status === "armed" || g.status === "cancelled") && !confirmLater.length) return;
       const changed = await tick(ctx, gs, deps, early);

@@ -1,7 +1,7 @@
 // Relays Guard events from the API to every chat that watches the guarded wallet: armed, fired early, fired, stale, cancelled.
 import type { WatchState } from "./watch.js";
 
-export interface GuardEventRow { wallet: string; obligation: string; line: number; at: string; kind: string; note: string; signature?: string }
+export interface GuardEventRow { wallet: string; obligation: string; line: number; at: string; kind: string; note: string; signature?: string; depeg?: string }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
@@ -15,7 +15,9 @@ export function formatGuardEvent(e: GuardEventRow, site = "https://steady.jdolla
     stale: "⚠️ Guard rescue needs a refresh",
     cancelled: "Guard stood down",
   };
-  const lines = [`<b>${head[e.kind] ?? `Guard: ${e.kind}`}</b> for wallet <code>${short(e.wallet)}</code> (line ${e.line})`, esc(e.note)];
+  const dhead: Record<string, string> = { armed: `🛡 Depeg guard armed for ${e.depeg}`, fired: `✅ Depeg guard swapped your ${e.depeg}`, failed: `⚠️ Depeg swap did not confirm`, stale: `⚠️ Depeg swap needs a new signature`, cancelled: `Depeg guard stood down` };
+  const title = e.depeg ? dhead[e.kind] ?? `Depeg guard: ${e.kind}` : head[e.kind] ?? `Guard: ${e.kind}`;
+  const lines = [`<b>${title}</b> for wallet <code>${short(e.wallet)}</code> (line ${e.depeg ? "$" : ""}${e.line})`, esc(e.note)];
   if (e.signature) lines.push(`<a href="https://solscan.io/tx/${e.signature}">See it on Solscan</a>`);
   if (e.kind === "stale" || e.kind === "failed") lines.push(`<a href="${site}/app?wallet=${e.wallet}">Open the fix now</a>`);
   return lines.join("\n");

@@ -8,6 +8,7 @@ import Level, { levelFromDistance } from "@/components/Level";
 import Door from "@/components/Door";
 import FixPanel from "@/components/FixPanel";
 import GuardCard from "@/components/GuardCard";
+import DepegCard from "@/components/DepegCard";
 import Memo from "@/components/Memo";
 import { EvidenceList, SourceList } from "@/components/Evidence";
 import WatchCta from "@/components/WatchCta";
@@ -115,6 +116,8 @@ function Result({ advice, memo }: { advice: Advice; memo: Signed<Advice> }) {
       ) : (
         <p className="big ink2" style={{ padding: "40px 0", borderTop: "1px solid var(--line)" }}>Steady found no loans near liquidation, no risky delegations, no depegs and no idle stablecoins worth moving. Nothing to fix.</p>
       )}
+
+      <DepegCard wallet={advice.wallet} />
 
       <WatchCta wallet={advice.wallet} />
 
