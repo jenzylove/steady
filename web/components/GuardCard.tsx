@@ -20,6 +20,9 @@ type Step = { step: "create-nonce"; transaction: string; note: string } | { step
 
 const b64ToBytes = (b64: string) => new Uint8Array(Buffer.from(b64, "base64"));
 const bytesToB64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
+/** Never show raw codes or RPC payloads; technical errors become one plain sentence. */
+const TECH = /[{}[]]|jsonrpc|Solana error|InstructionError|Custom|0x[0-9a-f]{4,}|-32d{3}|d{3,}.*error|error.*d{3,}|npx |base64|Program [A-Za-z0-9]{20,}/i;
+export const plain = (m: string) => !m ? m : TECH.test(m) || m.length > 160 ? "That did not go through. Press the button again. If it keeps failing, Steady cannot guard this loan right now." : m;
 const declined = (m: string) => /reject|cancel|declin|denied/i.test(m);
 
 function useNow(ms: number) {
@@ -104,7 +107,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
       const r = await post<Step>("/guard/prepare", { wallet, obligation, line }, 150_000);
       if (r.step === "create-nonce") { setNonceNote(r.note); setNeedNonce(true); setPhase("nonce"); }
       else { setPrepared(r); setNeedNonce(false); setPhase("rescue"); }
-    } catch (e) { const m = (e as Error).message; setErr(/Solana error|-320dd|timed out|fetch failed/i.test(m) ? "Solana was slow to answer. Press the button again." : m); setPhase("idle"); }
+    } catch (e) { const m = (e as Error).message; setErr(m); setPhase("idle"); }
   };
 
   const createNonce = async () => {
@@ -221,7 +224,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
           {isOwner && guard.status !== "fired" && <button className="btn btn-ghost btn-sm" onClick={cancel} disabled={cancelling}>{cancelling ? "Cancelling" : "Cancel guard"}</button>}
         </div>
         {!isOwner && guard.status !== "fired" && <p className="mute" style={{ fontSize: 14, marginTop: 10 }}>Connect this wallet to cancel the guard.</p>}
-        {err && <p style={{ color: "var(--risk)", fontSize: 14, marginTop: 10 }}>{err}</p>}
+        {err && <p style={{ color: "var(--risk)", fontSize: 14, marginTop: 10 }}>{plain(err)}</p>}
         {guard.status !== "fired" && <p className="mute" style={{ fontSize: 13, marginTop: 14 }}>Cancel by signing one transaction. It closes the guard account, so the signed rescue can never be sent, and returns the rent.</p>}
       </div>
     );
@@ -276,8 +279,8 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
           </div>
         ) : connectNote
       )}
-      {err && <p style={{ color: "var(--risk)", fontSize: 14, marginTop: 12 }}>{err}</p>}
-      {loadErr && <p className="mute" style={{ fontSize: 13, marginTop: 8 }}>Could not read guard status: {loadErr}</p>}
+      {err && <p style={{ color: "var(--risk)", fontSize: 14, marginTop: 12 }}>{plain(err)}</p>}
+      {loadErr && <p className="mute" style={{ fontSize: 13, marginTop: 8 }}>Could not read the guard status. Reload the page to try again.</p>}
     </div>
   );
 }
