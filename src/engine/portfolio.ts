@@ -11,10 +11,12 @@ import { raydiumAdapter } from "./adapters/raydium.js";
 import { meteoraAdapter } from "./adapters/meteora.js";
 import { driftAdapter } from "./adapters/drift.js";
 import { jupiterPerpsAdapter } from "./adapters/jupiterPerps.js";
+import { exponentAdapter } from "./adapters/exponent.js";
 
 export const ALL_ADAPTERS: Adapter[] = [
   walletAdapter, stakeAdapter, kaminoAdapter, marginfiAdapter, saveAdapter,
   orcaAdapter, raydiumAdapter, meteoraAdapter, driftAdapter, jupiterPerpsAdapter,
+  exponentAdapter,
 ];
 
 export async function readPortfolio(wallet: string, ctx: AdapterContext, adapters: Adapter[] = ALL_ADAPTERS): Promise<AdapterResult> {
@@ -24,5 +26,8 @@ export async function readPortfolio(wallet: string, ctx: AdapterContext, adapter
     if (r.status === "fulfilled") { out.positions.push(...r.value.positions); out.loans.push(...r.value.loans); out.gaps.push(...r.value.gaps); }
     else out.gaps.push(`${adapters[i]?.id}: ${scrub(String(r.reason)).slice(0, 200)}`);
   });
+  // Exponent reads PT and YT with maturity facts; drop the plain wallet copy of the same mint so value is not counted twice.
+  const exp = new Set(out.positions.filter((p) => p.protocol === "exponent" && p.mint).map((p) => p.mint));
+  if (exp.size) out.positions = out.positions.filter((p) => !(p.protocol === "wallet" && p.kind === "token" && p.mint && exp.has(p.mint)));
   return out;
 }

@@ -113,6 +113,39 @@ export function holdingFindings(positions: Position[]): Finding[] {
   for (const p of positions.filter((x) => x.extra?.oracleStale)) {
     out.push({ id: id("risk", "stale_protocol", `${p.protocol}:${p.account}`), kind: "risk", code: "stale_protocol", severity: "high", title: `${p.protocol} prices for this position have not updated, so its real value and risk are unknown`, numbers: { protocol: p.protocol, account: p.account ?? "" }, sources: p.sources, evidence: [] });
   }
+  out.push(...exponentFindings(positions));
+  return out;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function dateLabel(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** PT and YT held in the wallet (from the Exponent adapter): expiry facts, no fix. */
+export function exponentFindings(positions: Position[]): Finding[] {
+  const out: Finding[] = [];
+  for (const p of positions) {
+    if (p.protocol !== "exponent") continue;
+    const side = p.extra?.side;
+    const maturity = p.extra?.maturity;
+    const days = p.extra?.daysToMaturity;
+    if ((side !== "PT" && side !== "YT") || typeof maturity !== "string" || typeof days !== "number") continue;
+    const sym = p.symbol ?? side;
+    const expired = p.extra?.expired === true;
+    const date = dateLabel(maturity);
+    const dayWord = `${days} ${days === 1 ? "day" : "days"}`;
+    const numbers: Record<string, number | string> = { symbol: sym, amount: round(p.amount, 6), maturity: date, daysToMaturity: days };
+    if (p.usd !== undefined) numbers.usd = round(p.usd, 2);
+    if (typeof p.extra?.impliedApy === "number") numbers.impliedApy = round(p.extra.impliedApy, 4);
+    const base = { kind: "risk" as const, numbers, sources: p.sources, evidence: [] };
+    const key = p.mint ?? p.account ?? sym;
+    if (side === "YT" && expired) out.push({ ...base, id: id("risk", "exponent_yt_expired", key), code: "exponent_yt_expired", severity: "high", title: `${sym} has expired and is worth nothing now` });
+    else if (side === "YT") out.push({ ...base, id: id("risk", "exponent_yt_idle", key), code: "exponent_yt_idle", severity: days <= 14 ? "high" : "medium", title: `${sym} is worth nothing after ${date} (${dayWord}) and earns nothing while it sits in your wallet` });
+    else if (expired) out.push({ ...base, id: id("risk", "exponent_pt_matured", key), code: "exponent_pt_matured", severity: "medium", title: `${sym} has matured; redeem it on Exponent` });
+    else out.push({ ...base, id: id("risk", "exponent_pt_maturity", key), code: "exponent_pt_maturity", severity: "info", title: `${sym} redeems on ${date} (${dayWord})` });
+  }
   return out;
 }
 
