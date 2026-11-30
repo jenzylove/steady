@@ -56,6 +56,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
   const [nonceNote, setNonceNote] = useState("");
   const [err, setErr] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [rearm, setRearm] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -134,7 +135,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
       const signed = await w.signTransaction(tx);
       setBusy("Arming");
       await post("/guard/arm", { wallet, obligation, signed: bytesToB64(signed.serialize()) }, 60_000);
-      setPrepared(null); setPhase("idle");
+      setPrepared(null); setPhase("idle"); setRearm(false);
       await load();
     } catch (e) {
       const m = (e as Error).message || String(e);
@@ -169,7 +170,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
   ) : null;
 
   // ---------- armed, fired, failed or stale ----------
-  if (guard && (guard.status === "armed" || guard.status === "fired" || guard.status === "failed" || guard.status === "stale")) {
+  if (guard && !rearm && (guard.status === "armed" || guard.status === "fired" || guard.status === "failed" || guard.status === "stale")) {
     const e = guard.lastEarly;
     const armed = guard.status === "armed";
     const kindWord: Record<string, string> = { armed: "Armed", fired: "Rescue sent", failed: "Send failed", stale: "Needs a refresh", cancelled: "Cancelled", early: "Early fire" };
@@ -221,6 +222,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
 
         <div className="sign-row">
           <a className="btn btn-ghost btn-sm" href={watchLink(wallet)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>Watch on Telegram</a>
+          {isOwner && armed && <button className="btn btn-ghost btn-sm" onClick={() => { touched.current = false; setErr(""); setPhase("idle"); setRearm(true); }}>Change the line</button>}
           {isOwner && guard.status !== "fired" && <button className="btn btn-ghost btn-sm" onClick={cancel} disabled={cancelling}>{cancelling ? "Cancelling" : "Cancel guard"}</button>}
         </div>
         {!isOwner && guard.status !== "fired" && <p className="mute" style={{ fontSize: 14, marginTop: 10 }}>Connect this wallet to cancel the guard.</p>}
