@@ -151,7 +151,10 @@ table.board pre.logs { max-height: 380px; overflow: auto; }
 .g-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; }
 .g-title { font-size: clamp(22px, 2.4vw, 28px); font-weight: 600; line-height: 1.25; margin: 4px 0 4px; }
 .g-line { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; font-size: 16px; }
-.g-line input[type=range] { width: 100%; accent-color: var(--vial-ink); height: 28px; }
+.g-line input[type=range] { width: 100%; -webkit-appearance: none; appearance: none; height: 12px; margin: 10px 0; border-radius: 6px; cursor: pointer; background: linear-gradient(90deg, var(--vial) var(--p, 50%), rgba(127,127,127,.25) var(--p, 50%)); }
+.g-line input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); border: 4px solid var(--vial); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.g-line input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); border: 4px solid var(--vial); }
+.g-line input[type=range]:disabled { opacity: .45; cursor: not-allowed; }
 .g-scale { display: flex; justify-content: space-between; font-size: 12px; }
 .g-steps { list-style: none; padding: 0; margin: 18px 0 4px; border-top: 1px solid var(--line); }
 .g-steps li { display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px; }

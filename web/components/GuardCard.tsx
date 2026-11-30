@@ -247,7 +247,9 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
       <label className="g-line" htmlFor={`line-${obligation}`}>
         <span>Fire the rescue when health falls to <strong className="mono">{fx(line)}</strong></span>
         <input id={`line-${obligation}`} type="range" min={MIN_LINE} max={max} step={0.01} value={line} disabled={phase === "nonce" || phase === "rescue" || !!busy}
-          onChange={(e) => { touched.current = true; setLine(Number(e.target.value)); }} aria-label="Health line" />
+          onChange={(e) => { touched.current = true; setLine(Number(e.target.value)); }} aria-label="Health line"
+          style={{ ["--p" as string]: `${Math.round(((line - MIN_LINE) / Math.max(max - MIN_LINE, 0.01)) * 100)}%` }} />
+        {(phase === "nonce" || phase === "rescue") && <span className="mute" style={{ fontSize: 13 }}>Line set at {fx(line)}. To pick a different line, reload the page before signing.</span>}
         <span className="g-scale mono mute"><span>{fx(MIN_LINE)} closer to liquidation</span><span>{fx(max)} safer</span></span>
       </label>
 
