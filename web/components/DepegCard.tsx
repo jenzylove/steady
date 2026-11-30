@@ -69,7 +69,7 @@ export default function DepegCard({ wallet }: { wallet: string }) {
       }
       if (r.step === "sign-swap") setPrepared(r);
       else setErr("The guard account is not visible yet. Press the button again.");
-    } catch (e) { const m = (e as Error).message || String(e); setErr(declined(m) ? "You declined in Phantom. Nothing was sent." : m); }
+    } catch (e) { const m = (e as Error).message || String(e); console.error("[steady depeg]", m); setErr(declined(m) ? "You declined in Phantom. Nothing was sent." : m); }
     finally { setBusy(""); }
   };
   const sign = async () => {
@@ -80,7 +80,7 @@ export default function DepegCard({ wallet }: { wallet: string }) {
       setBusy("Arming");
       await post("/guard/depeg/arm", { wallet, symbol, signed: Buffer.from(signed.serialize()).toString("base64") }, 60_000);
       setPrepared(null); setEdit(false); await load();
-    } catch (e) { const m = (e as Error).message || String(e); setErr(declined(m) ? "You declined in Phantom. Nothing was sent." : m); }
+    } catch (e) { const m = (e as Error).message || String(e); console.error("[steady depeg]", m); setErr(declined(m) ? "You declined in Phantom. Nothing was sent." : m); }
     finally { setBusy(""); }
   };
 

@@ -22,7 +22,7 @@ const b64ToBytes = (b64: string) => new Uint8Array(Buffer.from(b64, "base64"));
 const bytesToB64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 /** Never show raw codes or RPC payloads; technical errors become one plain sentence. */
 const TECH = /[{}[\]]|jsonrpc|Solana error|InstructionError|Custom|0x[0-9a-f]{4,}|-32\d{3}|\b\d{4,}\b|npx |base64|[1-9A-HJ-NP-Za-km-z]{32,}|not simulate|message changed/i;
-export const plain = (m: string) => !m ? m : TECH.test(m) || m.length > 160 ? "That did not go through. Press the button again. If it keeps failing, Steady cannot guard this loan right now." : m;
+export const plain = (m: string) => !m ? m : TECH.test(m) || m.length > 160 ? "That did not go through. Press the button again. If it keeps failing, it is not working right now." : m;
 const declined = (m: string) => /reject|cancel|declin|denied/i.test(m);
 
 function useNow(ms: number) {

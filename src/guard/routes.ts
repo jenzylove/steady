@@ -94,7 +94,12 @@ export async function guardRoute(ctx: AdapterContext, req: IncomingMessage, url:
     const g = findDepeg(ds, wallet, symbol.toUpperCase());
     if (!g || g.status !== "prepared") return { status: 404, body: { error: "no prepared swap for this coin; prepare it first" } };
     const r = await armDepeg(ctx, ds, g, signed);
-    if (!r.ok) return { status: 400, body: { error: r.reason } };
+    if (!r.ok) {
+      let shape = "";
+      try { const { VersionedTransaction } = await import("@solana/web3.js"); const m = VersionedTransaction.deserialize(Buffer.from(signed, "base64")).message; shape = m.compiledInstructions.map((ix) => m.staticAccountKeys[ix.programIdIndex]?.toBase58().slice(0, 6) ?? "lut").join(","); } catch { shape = "undecodable"; }
+      console.log(`depeg arm failed ${wallet.slice(0, 6)}: ${r.reason} | signed ixs ${shape}`);
+      return { status: 400, body: { error: r.reason } };
+    }
     saveDepegs(ds); bump("depegArmed");
     return { status: 200, body: { guard: pubD(g) } };
   }
