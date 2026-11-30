@@ -2,8 +2,8 @@
 
 <h1 align="center">Steady</h1>
 
-<p align="center"><b>Know what could hurt your Solana wallet. Then fix it.</b><br>
-Steady reads everything a wallet holds from mainnet, buys the facts the chain cannot know from Telegraph miners, and hands you the exact transaction to sign in Phantom.</p>
+<p align="center"><b>Sign the rescue once. Steady sends it when your loan needs it.</b><br>
+Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the signed transaction, watches the loan, and sends it the moment health reaches your line. Telegraph price miners decide when to move early.</p>
 
 <p align="center">
 <a href="https://steady.jdollar.site">Live app</a> ·
@@ -22,12 +22,26 @@ Steady reads everything a wallet holds from mainnet, buys the facts the chain ca
 
 <p align="center"><img src="docs/media/hero.png" alt="Steady reading a real wallet with a Kamino loan near liquidation" width="100%"></p>
 
+## The first real rescue, Nov 30 2026
+
+A real Kamino loan on mainnet, armed with a line of 1.22. Health fell to 1.188. Steady sent the rescue the owner had signed earlier: it sold part of the SOL collateral and repaid 2.9547 USDC in one transaction. Steady never held a key.
+
+| | Before | After |
+|---|---|---|
+| Health | 1.188 | **1.288** |
+| Debt | $13.00 | **$10.04** |
+
+- Transaction: [2Nkmhw9H…3yhH3 on Solscan](https://solscan.io/tx/2Nkmhw9Hsn3yvEtJnKC4uPKg9UGh42XhgVdmSA3UCZ6W9PpARTYHjFx1ZoXq2CQjvfMWiTJEUeZNHtWLqbg3yhH3), slot 475692597
+- The Telegram bot sent the alert in the same minute.
+- A second, independent Telegraph miner (node 8453, `CRYPTO_TRANSFER_VERIFY_GENERAL`) confirmed it settled, for $0.01 (signal `0x5760893f…2d22b3d`).
+
 On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B of it long SOL. Most of those people could see their health number. Nobody told them what to do about it, and nobody watched it for them.
 
 ## Judges: start here
 
 | Path | What you see | Sign in | Time |
 |---|---|---|---|
+| [Arm a guard](https://steady.jdollar.site/app) | Connect Phantom on a wallet with a Kamino loan, pick a line, sign the rescue once. Steady checks every 45 seconds and sends it at the line | Phantom | 3 min |
 | [Open the sample wallet](https://steady.jdollar.site/app?wallet=44tDHrCk3yr91ruoGk9VZMHJoKDjviuHAXZrwYBfsCaS) | A real Kamino JLP loan about 12% from liquidation, the Telegraph answers bought for it, and **Prepare fix**: a repay with collateral built and simulated on mainnet | none | 1 min |
 | [Paste your own wallet](https://steady.jdollar.site/app) | The same read on any Solana address | none | 1 min |
 | [Check a transaction](https://steady.jdollar.site/check) | Steady simulates a transaction before you sign and blocks takeovers, hidden approvals and lookalike addresses | none | 1 min |
@@ -37,6 +51,7 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 
 ## What it does
 
+0. **Guards the loan.** For a Kamino loan, Steady builds a repay with collateral (flash borrow, sell part of the collateral, repay) sized to still cover the debt after the collateral falls to your line. You sign it once with a durable nonce, so it stays valid until it is used or you cancel. Steady checks the loan every 45 seconds and sends exactly those signed bytes at the line. Cancel closes the nonce account, which kills the signed rescue for good. Code: [src/guard/](src/guard/).
 1. **Reads the whole wallet from mainnet.** Tokens, staked SOL and LSTs, loans on Kamino, marginfi and Save, LP on Orca, Raydium and Meteora, perps on Drift and Jupiter. Every loan shows Steady's own health next to the number the protocol reports, so you can see they agree.
 2. **Buys what the chain cannot know.** News about each protocol the wallet uses, sanctions screening for recipients, and supply rates, paid per answer through Telegraph with x402. Code judges every answer, and the ones that do not hold up are shown struck out with the reason.
 3. **Builds the fix.** For the sample loan, Steady uses Kamino's SDK to flash borrow, repay the USDT, withdraw JLP and swap it back in one transaction, so no spare tokens are needed. It runs on mainnet first without sending, then Phantom asks you to approve.
@@ -48,6 +63,8 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 
 | What | Where |
 |---|---|
+| `CRYPTO_PRICE_USD` from three miners near the line; the rescue fires early only if all three agree within 1% and the market price already puts the loan at the line | [src/guard/early.ts](src/guard/early.ts) |
+| `CRYPTO_TRANSFER_VERIFY_GENERAL` on node 8453 confirms each fired rescue settled | [src/guard/routes.ts](src/guard/routes.ts) |
 | Paid asks over x402 (Base Sepolia test USDC, $0.05 cap per answer, daily cap that resets at 00:00 UTC) | [src/telegraph/client.ts](src/telegraph/client.ts) |
 | `NEWS_SEARCH_GENERAL` per protocol held, judged by code | [src/engine/advice/advise.ts](src/engine/advice/advise.ts) |
 | `CRYPTO_YIELD_RATE_GENERAL` checked against the public rate | [src/engine/advice/advise.ts](src/engine/advice/advise.ts) |
