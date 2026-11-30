@@ -48,7 +48,12 @@ export async function guardRoute(ctx: AdapterContext, req: IncomingMessage, url:
     const g = findGuard(gs, wallet, obligation);
     if (!g || g.status !== "prepared") return { status: 404, body: { error: "no prepared rescue for this loan; prepare it first" } };
     const r = await arm(ctx, g, signed);
-    if (!r.ok) return { status: 400, body: { error: r.reason } };
+    if (!r.ok) {
+      let shape = "";
+      try { const { VersionedTransaction } = await import("@solana/web3.js"); const m = VersionedTransaction.deserialize(Buffer.from(signed, "base64")).message; shape = m.compiledInstructions.map((ix) => m.staticAccountKeys[ix.programIdIndex]?.toBase58().slice(0, 6) ?? "lut").join(",") + " keys=" + m.staticAccountKeys.length + " luts=" + m.addressTableLookups.length; } catch { shape = "undecodable"; }
+      console.log(`guard arm failed ${wallet.slice(0, 6)}: ${r.reason} | signed ixs ${shape}`);
+      return { status: 400, body: { error: r.reason } };
+    }
     saveGuards(gs); bump("guardsArmed");
     return { status: 200, body: { guard: pub(g), memo: await sign({ guard: pub(g) }) } };
   }
