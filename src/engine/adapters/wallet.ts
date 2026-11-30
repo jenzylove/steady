@@ -1,4 +1,5 @@
 import type { Adapter, AdapterContext, AdapterResult, Position } from "../types.js";
+import { applySellableValues } from "./sellable.js";
 import { SOL_MINT, chainSource, readPrices, readSymbols, readTokenAccounts, rpc } from "./util.js";
 
 export const walletAdapter: Adapter = {
@@ -89,6 +90,8 @@ export const walletAdapter: Adapter = {
         sources: [...ta.sources, ...(p !== undefined ? priceSrc : [])],
       });
     }
+
+    await applySellableValues(positions, ctx, gaps);
 
     return { positions, loans: [], gaps };
   },

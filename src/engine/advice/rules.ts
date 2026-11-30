@@ -83,6 +83,14 @@ export function holdingFindings(positions: Position[]): Finding[] {
     }
   }
 
+  // Priced far above what can really be sold: the value counted is the sellable value.
+  for (const p of held) {
+    const face = p.extra?.faceUsd, sell = p.extra?.sellableUsd;
+    if (typeof face !== "number" || typeof sell !== "number" || face - sell < 1000 || sell > face * 0.5) continue;
+    const name = p.symbol ?? "A token";
+    out.push({ id: id("risk", "illiquid", p.mint ?? p.account ?? name), kind: "risk", code: "illiquid", severity: "medium", title: `${name} is priced at $${fmt(face)} but only about $${fmt(sell)} can be sold right now, so Steady counts it at that`, numbers: { symbol: name, pricedUsd: round(face, 2), sellableUsd: round(sell, 2) }, sources: p.sources.slice(0, 3), evidence: [] });
+  }
+
   // Concentration by mint across wallet, LST and protocol deposits.
   const byMint = new Map<string, { usd: number; symbol: string; sources: Position["sources"] }>();
   for (const p of priced) {
