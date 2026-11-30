@@ -143,3 +143,28 @@ export async function quorum<T>(opts: {
   for (const a of answers) if (a.used && value !== undefined && !opts.same(a.value as T, value)) { a.used = false; a.rejectReason = "disagrees with quorum"; }
   return { intent: opts.intent, answers, value, agreed: value !== undefined, costUsd: answers.reduce((s, a) => s + (a.costUsd ?? 0), 0) };
 }
+
+/** A free-form ask for intents the node has no typed schema for yet (sent as {intent, query}), pinned to one miner. Never throws. */
+export async function askQuery(intent: string, query: string, minerId: string): Promise<Answer> {
+  const t0 = Date.now();
+  rollDay();
+  if (spentUsd >= CAP_USD) return { intent, params: { query }, ok: false, status: 0, ms: 0, error: `daily cap $${CAP_USD} reached` };
+  const base = process.env.TELEGRAPH_QUERY_NODE ?? NODE;
+  try {
+    const res = await payer()(`${base}/engine/v1/ask/${minerId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ intent, query }) });
+    const text = await res.text();
+    let body: any = {};
+    try { body = JSON.parse(text); } catch { body = { error: text.slice(0, 300) }; }
+    const r = res.headers.get("x-telegraph-receipt");
+    const receipt = r ? JSON.parse(Buffer.from(r, "base64").toString()) : undefined;
+    const costUsd = typeof body.cost_usd === "number" ? body.cost_usd : undefined;
+    if (res.status === 200 && costUsd) { spentUsd += costUsd; bump("telegraphPurchases"); bump("telegraphSpendUsd", costUsd); }
+    return {
+      intent, params: { query }, ok: res.status === 200 && !!(body.result ?? body.answer), status: res.status,
+      minerId: body.miner_id, minerName: body.miner_name, result: body.result ?? body.answer, signalHash: body.signal_hash,
+      receipt, costUsd, ms: Date.now() - t0, error: res.status === 200 ? undefined : (body.reason || body.error || `HTTP ${res.status}`),
+    };
+  } catch (e) {
+    return { intent, params: { query }, ok: false, status: 0, ms: Date.now() - t0, error: String(e).slice(0, 300) };
+  }
+}

@@ -46,6 +46,9 @@ export interface Guard {
   /** Last early fire check: chain health, health at agreed Telegraph market prices, and the miners that answered. */
   lastEarly?: unknown;
   firedSignature?: string | undefined;
+  /** A second, independent Telegraph miner confirming the rescue landed (asked once after firing). */
+  independent?: { minerId: string; answer: string; signalHash?: string | undefined; costUsd?: number | undefined; at: string } | undefined;
+  independentTries?: number | undefined;
   events: GuardEvent[];
 }
 

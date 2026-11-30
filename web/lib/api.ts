@@ -84,5 +84,6 @@ export interface GuardEvent { at: string; kind: string; note: string; signature?
 export interface GuardInfo {
   wallet: string; obligation: string; line: number; status: "prepared" | "armed" | "fired" | "failed" | "stale" | "cancelled";
   summary: string; lastHealth?: number; lastCheckedAt?: string; firedSignature?: string; events: GuardEvent[];
+  independent?: { minerId: string; answer: string; signalHash?: string; costUsd?: number; at: string };
   lastEarly?: { at: string; chainHealth: number; projected: number; fire: boolean; costUsd: number; checks: GuardCheck[] };
 }

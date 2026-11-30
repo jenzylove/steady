@@ -190,6 +190,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
         {guard.status === "stale" && <p style={{ color: "var(--warn)", fontSize: 15, marginTop: 8 }}>The loan changed since you signed, so the signed rescue no longer fits. Cancel this guard and arm a new one.</p>}
         {guard.status === "failed" && <p style={{ color: "var(--risk)", fontSize: 15, marginTop: 8 }}>Steady tried to send the rescue and it did not go through. See the timeline below.</p>}
         {guard.firedSignature && <p style={{ marginTop: 8 }}><a className="hash" href={SOLSCAN_TX(guard.firedSignature)} target="_blank" rel="noreferrer">See the rescue on Solscan {short(guard.firedSignature, 6, 6)}</a></p>}
+        {guard.independent && <p className="ink2" style={{ fontSize: 15, marginTop: 8 }}>Confirmed by a second, independent Telegraph miner (node {guard.independent.minerId}): the rescue settled on Solana.{guard.independent.signalHash && <span className="mono mute" style={{ fontSize: 12 }}> {short(guard.independent.signalHash, 6, 4)}</span>}</p>}
 
         {e && e.checks.length > 0 && (
           <div className="g-sub">

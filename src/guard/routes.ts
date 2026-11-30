@@ -1,5 +1,6 @@
 // HTTP routes and the background watcher for Steady Guard. Mounted by the API server.
 import type { IncomingMessage } from "node:http";
+import { askQuery } from "../telegraph/client.js";
 import type { AdapterContext } from "../engine/types.js";
 import { isAddress } from "../presign/check.js";
 import { healthFactor } from "../engine/risk/health.js";
@@ -73,6 +74,9 @@ export async function guardRoute(ctx: AdapterContext, req: IncomingMessage, url:
   return { status: 404, body: { error: "guard routes: GET /guard?wallet=, POST /guard/prepare, POST /guard/arm, POST /guard/cancel, GET /guard/events" } };
 }
 
+/** Telegraph miner that independently verifies Solana transactions (CRYPTO_TRANSFER_VERIFY_GENERAL, free-form query). */
+const VERIFY_MINER = process.env.GUARD_VERIFY_MINER ?? "8453";
+
 /** Background watcher: every 45 seconds, check armed guards, fire at the line or early on agreed market prices. */
 export function startGuardJobs(ctx: AdapterContext, everyMs = 45_000): void {
   const deps = rpcFireDeps(ctx);
@@ -95,9 +99,18 @@ export function startGuardJobs(ctx: AdapterContext, everyMs = 45_000): void {
     if (running) return; running = true;
     try {
       const gs = loadGuards();
-      if (!gs.some((g) => g.status === "armed")) return;
+      const confirmLater = gs.filter((g) => g.status === "fired" && g.firedSignature && !g.independent && (g.independentTries ?? 0) < 3);
+      if (!gs.some((g) => g.status === "armed" || g.status === "cancelled") && !confirmLater.length) return;
       const changed = await tick(ctx, gs, deps, early);
       for (const g of changed) if (g.status === "fired") bump("guardRescues");
+      // Ask an independent Telegraph miner whether the rescue settled, so the proof does not rest on Steady alone.
+      for (const g of gs.filter((x) => x.status === "fired" && x.firedSignature && !x.independent && (x.independentTries ?? 0) < 3)) {
+        g.independentTries = (g.independentTries ?? 0) + 1;
+        const sig = g.firedSignature!;
+        const a = await askQuery("CRYPTO_TRANSFER_VERIFY_GENERAL", `Did Solana transaction ${sig} settle? chain=solana tx_hash=${sig}`, VERIFY_MINER);
+        const answer = typeof a.result === "object" && a.result ? String((a.result as { answer?: unknown }).answer ?? "") : String(a.result ?? "");
+        if (a.ok && /succeeded|finalized|confirmed/i.test(answer)) g.independent = { minerId: VERIFY_MINER, answer: answer.slice(0, 220), signalHash: a.signalHash, costUsd: a.costUsd, at: new Date().toISOString() };
+      }
       saveGuards(gs);
     } catch (e) { console.error("guard tick", String(e).slice(0, 200)); }
     finally { running = false; }
