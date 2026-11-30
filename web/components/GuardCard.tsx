@@ -63,7 +63,8 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
       const r = await call<{ guards: GuardInfo[]; nonceAccount: string }>(`/guard?wallet=${wallet}`, { timeoutMs: 30_000 });
       setNonceAccount(r.nonceAccount);
       const mine = r.guards.filter((g) => g.obligation === obligation && g.status !== "cancelled");
-      setGuard(mine.at(-1) ?? null);
+      // An armed or finished guard wins over an unsigned draft, so a stray prepare never hides it.
+      setGuard([...mine].reverse().find((g) => g.status !== "prepared") ?? mine.at(-1) ?? null);
       setLoadErr(""); setLoaded(true);
     } catch (e) { setLoadErr((e as Error).message); setLoaded(true); }
   }, [wallet, obligation]);

@@ -26,7 +26,9 @@ export async function guardRoute(ctx: AdapterContext, req: IncomingMessage, url:
   }
 
   if (req.method === "GET" && url.pathname === "/guard/events") {
-    // For the Telegram bot: recent guard events with the wallet they belong to (addresses are public on chain).
+    // For the Telegram bot only: a shared key keeps the list of guarded wallets private.
+    const k = process.env.GUARD_EVENTS_KEY;
+    if (!k || req.headers["x-steady-key"] !== k) return { status: 401, body: { error: "not allowed" } };
     const after = url.searchParams.get("after") ?? "1970";
     const events = gs.flatMap((g) => g.events.filter((e) => e.at > after).map((e) => ({ wallet: g.wallet, obligation: g.obligation, line: g.line, ...e })));
     return { status: 200, body: { events: events.sort((a, b) => a.at.localeCompare(b.at)) } };
@@ -55,6 +57,8 @@ export async function guardRoute(ctx: AdapterContext, req: IncomingMessage, url:
       console.log(`guard arm failed ${wallet.slice(0, 6)}: ${r.reason} | signed ixs ${shape}`);
       return { status: 400, body: { error: r.reason } };
     }
+    // The owner signed a new rescue: retire the older ones for this loan.
+    for (const o of gs) if (o !== g && o.wallet === g.wallet && o.obligation === g.obligation && (o.status === "armed" || o.status === "stale" || o.status === "failed")) { o.status = "cancelled"; o.events.push({ at: new Date().toISOString(), kind: "cancelled", note: "replaced by a newer rescue the owner signed" }); }
     saveGuards(gs); bump("guardsArmed");
     return { status: 200, body: { guard: pub(g), memo: await sign({ guard: pub(g) }) } };
   }

@@ -30,7 +30,7 @@ export function startGuardRelay(state: WatchState, send: (chat: string, text: st
   let after = new Date().toISOString();
   setInterval(async () => {
     try {
-      const r = (await (await fetch(`${api}/guard/events?after=${encodeURIComponent(after)}`)).json()) as { events?: GuardEventRow[] };
+      const r = (await (await fetch(`${api}/guard/events?after=${encodeURIComponent(after)}`, { headers: { "x-steady-key": process.env.GUARD_EVENTS_KEY ?? "" } })).json()) as { events?: GuardEventRow[] };
       for (const e of r.events ?? []) {
         after = e.at > after ? e.at : after;
         for (const chat of chatsFor(state, e.wallet)) await send(chat, formatGuardEvent(e)).catch(() => {});

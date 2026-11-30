@@ -183,8 +183,8 @@ export async function prepare(ctx: AdapterContext, wallet: string, obligation: s
     summary: `When health falls to ${line}, Steady sends this rescue: it sells ${s.coll.symbol} from the loan to repay ${+s.amount.toFixed(4)} ${s.debt.symbol}, sized to cover a ${(s.atDropPct * 100).toFixed(1)}% fall in ${s.coll.symbol}, bringing health back near ${TARGET_HEALTH}.`,
     status: "prepared", createdAt: new Date().toISOString(), lastHealth: s.health, events: [],
   };
-  const i = gs.findIndex((g) => key(g.wallet, g.obligation) === key(wallet, obligation) && g.status !== "fired" && g.status !== "cancelled");
-  if (i >= 0) gs.splice(i, 1);
+  // Never touch an armed guard here: prepare is unauthenticated. Only an unsigned draft is replaced; an armed guard is replaced in arm(), after the owner signs.
+  for (let i = gs.length - 1; i >= 0; i--) { const g = gs[i]!; if (key(g.wallet, g.obligation) === key(wallet, obligation) && g.status === "prepared") gs.splice(i, 1); }
   gs.push(guard);
   return { step: "sign-rescue", transaction: k.transaction, guard };
 }
