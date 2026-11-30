@@ -91,6 +91,17 @@ async function ledgerNow(rpc: unknown) {
   return getCurrentLedgerInstant(rpc as never, "finalized");
 }
 
+/** Phantom puts its own priority fee instruction first when a transaction sets no compute unit price, which would push AdvanceNonce out of first place and change the signed message. Setting a small price ourselves (at the end, so no index moves) keeps the message exactly as prepared. */
+const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
+export function withPriorityFee(ixs: Instruction[], microLamports = 1000n): Instruction[] {
+  const isCb = (ix: Instruction, tag: number) => ix.programAddress === COMPUTE_BUDGET && (ix.data as Uint8Array | undefined)?.[0] === tag;
+  if (ixs.some((ix) => isCb(ix, 3))) return ixs;
+  const data = new Uint8Array(9); data[0] = 3; new DataView(data.buffer).setBigUint64(1, microLamports, true);
+  const out: Instruction[] = [...ixs, { programAddress: address(COMPUTE_BUDGET), data } as Instruction];
+  if (!ixs.some((ix) => isCb(ix, 2))) { const l = new Uint8Array(5); l[0] = 2; new DataView(l.buffer).setUint32(1, 1_000_000, true); out.push({ programAddress: address(COMPUTE_BUDGET), data: l } as Instruction); }
+  return out;
+}
+
 /** Kamino flash repay data: 8 byte discriminator, u64 amount, u8 index of the flash borrow. A durable nonce puts AdvanceNonce first, so every index moves by one. */
 const FLASH_REPAY = Buffer.from([185, 117, 0, 203, 96, 245, 180, 186]);
 export function shiftFlashRepay(ixs: Instruction[], by: number): Instruction[] {
@@ -113,7 +124,7 @@ async function compile(ctx: AdapterContext, wallet: string, ixs: Instruction[], 
     : setTransactionMessageLifetimeUsingBlockhash((await rpc.getLatestBlockhash().send()).value, base);
   const msg = pipe(
     timed as typeof base,
-    (m) => appendTransactionMessageInstructions(nonce ? shiftFlashRepay(ixs, 1) : ixs, m),
+    (m) => appendTransactionMessageInstructions(nonce ? withPriorityFee(shiftFlashRepay(ixs, 1)) : ixs, m),
     (m) => compressTransactionMessageUsingAddressLookupTables(m, map as never),
   );
   const b64 = getBase64EncodedWireTransaction(compileTransaction(msg));
