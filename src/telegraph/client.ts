@@ -168,3 +168,40 @@ export async function askQuery(intent: string, query: string, minerId: string): 
     return { intent, params: { query }, ok: false, status: 0, ms: Date.now() - t0, error: String(e).slice(0, 300) };
   }
 }
+
+// ---------- Monad settlement (Truvian's public x402 gateway) ----------
+/** Telegraph answers paid in USDC on Monad testnet through https://truvian.xyz/monad/v1 (x402 v2, charged only when an answer comes back). */
+const MONAD_NET = "eip155:10143";
+const MONAD_USDC = "0x534b2f3A21130d7a60830c2Df862319e593943A3";
+const MONAD_GATEWAY = process.env.MONAD_GATEWAY ?? "https://truvian.xyz";
+let monadFetch: typeof fetch | undefined;
+function monadPayer(): typeof fetch {
+  if (monadFetch) return monadFetch;
+  const key = process.env.TELEGRAPH_PAYER_KEY as `0x${string}` | undefined;
+  if (!key) throw new Error("TELEGRAPH_PAYER_KEY is not set");
+  monadFetch = wrapFetchWithPaymentFromConfig(fetch, {
+    schemes: [{ network: MONAD_NET, client: new ExactEvmScheme(privateKeyToAccount(key)) }],
+    spendControls: { allowedAssets: [{ network: MONAD_NET, asset: MONAD_USDC, maxAmountPerPayment: "50000" }] },
+  } as never) as typeof fetch;
+  return monadFetch;
+}
+export interface MonadAnswer extends Answer { monadTx?: string | undefined; monadExplorer?: string | undefined }
+/** One routed answer to a Telegraph intent, paid in USDC on Monad. Never throws. */
+export async function askMonad(intent: string, params: Record<string, unknown>): Promise<MonadAnswer> {
+  const t0 = Date.now(); rollDay();
+  if (spentUsd >= CAP_USD) return { intent, params, ok: false, status: 0, ms: 0, error: `daily cap ${CAP_USD} reached` };
+  try {
+    const res = await monadPayer()(`${MONAD_GATEWAY}/monad/v1/ask`, { method: "POST", headers: { "content-type": "application/json", "x-client": "steady" }, body: JSON.stringify({ intent, params }) });
+    const body = (await res.json().catch(() => ({}))) as any;
+    const costUsd = typeof body.payment?.priceUsd === "number" ? body.payment.priceUsd : undefined;
+    if (res.status === 200 && costUsd) { spentUsd += costUsd; bump("telegraphPurchases"); bump("telegraphSpendUsd", costUsd); }
+    return {
+      intent, params, ok: res.status === 200 && !!body.answer, status: res.status,
+      minerId: body.telegraph?.minerId ?? undefined, minerName: body.telegraph?.minerName ?? undefined, servedRank: body.telegraph?.servedRank ?? undefined,
+      result: body.answer ?? undefined, fieldStatus: body.fieldStatus, signalHash: body.telegraph?.signalHash ?? undefined,
+      receipt: body.telegraph?.receipt ?? undefined, costUsd, ms: Date.now() - t0,
+      monadTx: body.payment?.transaction ?? undefined, monadExplorer: body.payment?.explorer ?? undefined,
+      error: res.status === 200 ? undefined : (body.message || body.error || `HTTP ${res.status}`),
+    };
+  } catch (e) { return { intent, params, ok: false, status: 0, ms: Date.now() - t0, error: String(e).slice(0, 300) }; }
+}
