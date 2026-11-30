@@ -225,7 +225,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
           {isOwner && armed && <button className="btn btn-ghost btn-sm" onClick={() => { touched.current = false; setErr(""); setPhase("idle"); setRearm(true); }}>Change the line</button>}
           {isOwner && guard.status !== "fired" && <button className="btn btn-ghost btn-sm" onClick={cancel} disabled={cancelling}>{cancelling ? "Cancelling" : "Cancel guard"}</button>}
         </div>
-        {!isOwner && guard.status !== "fired" && <p className="mute" style={{ fontSize: 14, marginTop: 10 }}>Connect this wallet to cancel the guard.</p>}
+        {!isOwner && guard.status !== "fired" && connectNote}
         {err && <p style={{ color: "var(--risk)", fontSize: 14, marginTop: 10 }}>{plain(err)}</p>}
         {guard.status !== "fired" && <p className="mute" style={{ fontSize: 13, marginTop: 14 }}>Cancel by signing one transaction. It closes the guard account, so the signed rescue can never be sent, and returns the rent.</p>}
       </div>
