@@ -17,6 +17,7 @@ import { Ledger } from "../ledger/store.js";
 import { makeStats } from "../stats/aggregate.js";
 import { bump } from "../stats/counters.js";
 import { guardRoute, startGuardJobs } from "../guard/routes.js";
+import { booksRoute } from "../acp/books.js";
 
 const ctx = makeContext();
 const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "*").split(",");
@@ -89,6 +90,8 @@ const server = createServer(async (req, res) => {
     if (req.method === "OPTIONS") return send(res, 204, {}, origin);
     if (url.pathname === "/health") return send(res, 200, { ok: true, spend: spend() }, origin);
 
+    const booked = await booksRoute(req, url, () => body(req));
+    if (booked) return send(res, booked.status, booked.body, origin);
     const guarded = await guardRoute(ctx, req, url, () => body(req), () => allow(req));
     if (guarded) return send(res, guarded.status, guarded.body, origin);
 

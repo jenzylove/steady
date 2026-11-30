@@ -48,7 +48,16 @@ export async function checkWallet(wallet: string): Promise<string> {
 }
 
 const requirements = new Map<string, Record<string, unknown>>();
-const budgeted = new Set<string>(), delivered = new Set<string>();
+const budgeted = new Set<string>(), delivered = new Set<string>(), booked = new Set<string>();
+const spendOf = new Map<string, number>(), ethAt = new Map<string, number>();
+const ME = process.env.ACP_WALLET ?? "0x69f5b7feb80497cfd8995817f150fe23b6452a65";
+async function ethBalance(): Promise<number> {
+  const r = await fetch("https://base-rpc.publicnode.com", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getBalance", params: [ME, "latest"] }) });
+  return Number(BigInt(((await r.json()) as { result: string }).result)) / 1e18;
+}
+async function ethUsd(): Promise<number> {
+  try { const j = (await (await fetch("https://lite-api.jup.ag/price/v3?ids=7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs")).json()) as Record<string, { usdPrice?: number }>; return j["7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs"]?.usdPrice ?? 0; } catch { return 0; }
+}
 
 async function handle(e: any): Promise<void> {
   const id = String(e.jobId ?? ""), chain = String(e.chainId ?? "");
@@ -57,7 +66,7 @@ async function handle(e: any): Promise<void> {
   const req = requirementOf(e);
   if (req) requirements.set(id, req);
   if (tools.includes("setbudget") && !budgeted.has(id)) {
-    budgeted.add(id);
+    budgeted.add(id); ethAt.set(id, await ethBalance().catch(() => NaN));
     await acp(["provider", "set-budget", "--job-id", id, "--amount", String(PRICE), "--chain-id", chain]);
     console.log(`[acp] job ${id}: budget ${PRICE} USDC`);
   }
@@ -66,10 +75,19 @@ async function handle(e: any): Promise<void> {
     const r = requirements.get(id) ?? (await acp(["job", "history", "--job-id", id, "--chain-id", chain]).then((h: any) => requirementOf({ entry: (h.messages ?? h.entries ?? []).find((m: any) => m.contentType === "requirement") })).catch(() => undefined));
     const wallet = walletIn(r);
     const deliverable = wallet ? await checkWallet(wallet) : JSON.stringify({ ok: false, reason: "send a Solana wallet address as {\"wallet\": \"...\"}" });
+    try { spendOf.set(id, Number(JSON.parse(deliverable).telegraphSpendUsd) || 0); } catch { spendOf.set(id, 0); }
     await acp(["provider", "submit", "--job-id", id, "--deliverable", deliverable, "--chain-id", chain]);
     console.log(`[acp] job ${id}: delivered for ${wallet ?? "no wallet"}`);
   }
-  if (e.status === "completed") console.log(`[acp] job ${id}: completed, escrow released to Steady`);
+  if (e.status === "completed" && !booked.has(id)) {
+    booked.add(id);
+    const gasEth = ethAt.has(id) ? Math.max(0, (ethAt.get(id) ?? 0) - (await ethBalance().catch(() => ethAt.get(id) ?? 0))) : 0;
+    const gasUsd = Math.round(gasEth * (await ethUsd()) * 10000) / 10000;
+    const revenueUsd = Math.round(PRICE * 0.9 * 10000) / 10000, telegraphUsd = spendOf.get(id) ?? 0;
+    const entry = { jobId: id, chainId: Number(chain), at: new Date().toISOString(), buyer: String(e.entry?.event?.client ?? ""), priceUsd: PRICE, revenueUsd, telegraphUsd, gasUsd, marginUsd: Math.round((revenueUsd - telegraphUsd - gasUsd) * 10000) / 10000 };
+    await fetch(`${API}/acp/books`, { method: "POST", headers: { "content-type": "application/json", "x-steady-key": process.env.ACP_BOOKS_KEY ?? "" }, body: JSON.stringify(entry) }).catch(() => {});
+    console.log(`[acp] job ${id}: completed, booked margin ${entry.marginUsd} USDC`);
+  }
   if (e.status === "rejected") console.log(`[acp] job ${id}: rejected (${e.entry?.event?.reason ?? "no reason"})`);
 }
 
