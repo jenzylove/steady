@@ -93,7 +93,9 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
 
   const phantomErr = (e: unknown, what: string) => {
     const m = (e as Error).message || String(e);
-    return declined(m) ? "You declined in Phantom. Nothing was sent." : `${what}: ${m}`;
+    if (declined(m)) return "You declined in Phantom. Nothing was sent.";
+    if (/403|429|forbidden|rate/i.test(m)) return `${what}. The Solana network refused the request for a moment. Press the button again.`;
+    return `${what}. ${m.length > 140 ? "Something went wrong on the way to Solana. Press the button again." : m}`;
   };
 
   const prepare = async () => {
