@@ -83,6 +83,17 @@ async function marketLuts(ctx: AdapterContext, reserves: string[]): Promise<Addr
 /** A durable nonce lifetime: the signed transaction stays valid until the nonce advances, so a rescue can be signed now and sent later. */
 export interface NonceLifetime { account: string; authority: string; value: string }
 
+/** Kamino flash repay data: 8 byte discriminator, u64 amount, u8 index of the flash borrow. A durable nonce puts AdvanceNonce first, so every index moves by one. */
+const FLASH_REPAY = Buffer.from([185, 117, 0, 203, 96, 245, 180, 186]);
+export function shiftFlashRepay(ixs: Instruction[], by: number): Instruction[] {
+  return ixs.map((ix) => {
+    const d = ix.data as Uint8Array | undefined;
+    if (!d || d.length < 17 || !Buffer.from(d.subarray(0, 8)).equals(FLASH_REPAY)) return ix;
+    const nd = Uint8Array.from(d); nd[16] = (nd[16] ?? 0) + by;
+    return { ...ix, data: nd };
+  });
+}
+
 async function compile(ctx: AdapterContext, wallet: string, ixs: Instruction[], luts: Address[], extra: { address: Address; data: { addresses: Address[] } }[] = [], nonce?: NonceLifetime): Promise<string> {
   const rpc = rpcFor(ctx);
   const tables = luts.length ? await fetchAllAddressLookupTable(rpc as never, luts) : [];
@@ -94,7 +105,7 @@ async function compile(ctx: AdapterContext, wallet: string, ixs: Instruction[], 
     : setTransactionMessageLifetimeUsingBlockhash((await rpc.getLatestBlockhash().send()).value, base);
   const msg = pipe(
     timed as typeof base,
-    (m) => appendTransactionMessageInstructions(ixs, m),
+    (m) => appendTransactionMessageInstructions(nonce ? shiftFlashRepay(ixs, 1) : ixs, m),
     (m) => compressTransactionMessageUsingAddressLookupTables(m, map as never),
   );
   const b64 = getBase64EncodedWireTransaction(compileTransaction(msg));
