@@ -12,6 +12,10 @@ const JUP_DEX_LABEL: Record<PoolDex, string> = {
   "raydium-amm-v4": "Raydium",
   "raydium-cpmm": "Raydium CP",
   "meteora-dlmm": "Meteora DLMM",
+  "byreal-clmm": "Byreal",
+  bisonfi: "BisonFi",
+  scorch: "Scorch",
+  manifest: "Manifest",
 };
 const AMM_V4_FEE = 0.0025;
 
@@ -98,7 +102,7 @@ export async function exitCost(ctx: AdapterContext, pool: string, tokenIn: strin
   const { accounts: [acc], slot } = await getMultiple(ctx, [pool]);
   if (!acc) throw new Error(`pool ${pool} not found`);
   const layout = parsePool(acc.owner, acc.data);
-  if (!layout) throw new Error(`pool ${pool} is not an Orca, Raydium or Meteora pool`);
+  if (!layout) throw new Error(`pool ${pool} is not a supported pool`);
   if (tokenIn !== layout.mintA && tokenIn !== layout.mintB) throw new Error(`token ${tokenIn} is not in pool ${pool}`);
   const tokenOut = tokenIn === layout.mintA ? layout.mintB : layout.mintA;
   sources.push(chainSource(ctx, "getMultipleAccounts", slot));

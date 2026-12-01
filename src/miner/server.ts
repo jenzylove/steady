@@ -4,7 +4,7 @@ import "dotenv/config";
 import { createServer, type Server } from "node:http";
 import { pathToFileURL } from "node:url";
 import type { AdapterContext } from "../engine/types.js";
-import { poolLiquidity, type PoolLiquidity } from "../engine/pools/liquidity.js";
+import { poolLiquidity, SUPPORTED_DEXES, type PoolLiquidity } from "../engine/pools/liquidity.js";
 import { isSolanaChain, parseAsk, resolvePool } from "./pools.js";
 import { discoverPools, TOKEN_MINTS, tokenMint } from "./discover.js";
 
@@ -42,7 +42,8 @@ function shape(r: PoolLiquidity, chain: string, name: string | undefined, fetche
     price_b: price(r.tokenB.usd, r.tokenB.amount),
     slot,
     sources: r.sources,
-    answer: `${name ?? r.pool} on Solana holds ${r.tokenA.amount} ${r.tokenA.symbol} and ${r.tokenB.amount} ${r.tokenB.symbol} in its vaults at slot ${slot}, worth ${round6(r.usd as number)} USD in total.`,
+    ...(r.note ? { note: r.note } : {}),
+    answer: `${name ?? r.pool} on Solana holds ${r.tokenA.amount} ${r.tokenA.symbol} and ${r.tokenB.amount} ${r.tokenB.symbol} in its vaults at slot ${slot}, worth ${round6(r.usd as number)} USD in total.${r.note ? ` ${r.note}` : ""}`,
     fetched_at: fetchedAt,
   };
 }
@@ -62,9 +63,10 @@ export function createHandler(deps: MinerDeps) {
     } catch (e) {
       const msg = String((e as Error).message ?? e).replace(/api-key=[^&\s"']+/g, "api-key=REDACTED");
       if (/not found/.test(msg)) return { status: 404, body: { error: "pool_not_found", reason: `no account at ${address} on Solana mainnet` } };
-      if (/not an Orca, Raydium or Meteora pool/.test(msg)) {
-        return { status: 400, body: { error: "unsupported_pool", reason: "that account is not an Orca Whirlpool, Raydium (AMM v4, CLMM, CPMM) or Meteora DLMM pool" } };
+      if (/not an (Orca|.*Manifest)/.test(msg)) {
+        return { status: 400, body: { error: "unsupported_pool", reason: `that account is not an ${SUPPORTED_DEXES} pool` } };
       }
+      if (/do not match its tokens/.test(msg)) return { status: 422, body: { error: "unreadable_pool", reason: "the pool's vaults do not hold the tokens it names, so no number is given" } };
       return { status: 502, body: { error: "upstream_error", reason: msg } };
     }
     if (r.usd == null) {
@@ -107,7 +109,7 @@ export function createHandler(deps: MinerDeps) {
       const r = await cached(address, undefined);
       if (r.status === 200 || r.status === 422) return r;
     }
-    return { status: 404, body: { error: "unknown_pool", reason: `no readable Orca, Raydium or Meteora pool found for '${pool}'; pass the pool address` } };
+    return { status: 404, body: { error: "unknown_pool", reason: `no readable pool found for '${pool}'; pass the pool address` } };
   }
 
   return async function handle(pool: string | null, chain: string | null): Promise<Reply> {

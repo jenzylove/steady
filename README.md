@@ -16,7 +16,7 @@ Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the
 <p align="center">
 <img alt="Telegraph Season II" src="https://img.shields.io/badge/Telegraph-Season%20II-c6f432">
 <img alt="Solana mainnet reads" src="https://img.shields.io/badge/Solana-mainnet%20reads-14F195">
-<img alt="tests" src="https://img.shields.io/badge/tests-123%20passing-informational">
+<img alt="tests" src="https://img.shields.io/badge/tests-139%20passing-informational">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-lightgrey">
 </p>
 
@@ -46,7 +46,7 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 | [Paste your own wallet](https://steady.jdollar.site/app) | The same read on any Solana address | none | 1 min |
 | [Check a transaction](https://steady.jdollar.site/check) | Steady simulates a transaction before you sign and blocks takeovers, hidden approvals and lookalike addresses | none | 1 min |
 | [Proof](https://steady.jdollar.site/proof) | The forward prediction ledger against a blind frontier model, signed calls that settle from chain reads | none | 2 min |
-| [Miner](https://steady.jdollar.site/miner) | Steady's own Telegraph miner answering pool depth from the vaults | none | 1 min |
+| [Miner](https://steady.jdollar.site/miner) | Steady's own Telegraph miner answering pool depth from the vaults (Orca, Raydium, Meteora, Byreal, BisonFi, Scorch, Manifest) | none | 1 min |
 | [@steadysol_bot](https://t.me/steadysol_bot) | Watches a wallet every 15 minutes and sends the fix when something crosses a line | Telegram | 2 min |
 
 ## What it does
@@ -113,7 +113,7 @@ curl -s -X POST localhost:8788/advise -H 'content-type: application/json' \
 npx tsx scripts/probe-audit.ts http://localhost:8788
 ```
 
-Error cases: a non Solana address returns 400; more than the free daily runs returns 429; the miner returns 404 `unknown_pool` for a pool name it does not know and 400 `unsupported_pool` for an address that is not an Orca, Raydium or Meteora pool; a chain other than Solana returns 400 `unsupported_chain`.
+Error cases: a non Solana address returns 400; more than the free daily runs returns 429; the miner returns 404 `unknown_pool` for a pool name it does not know and 400 `unsupported_pool` for an address that is not an Orca, Raydium, Meteora, Byreal, BisonFi, Scorch or Manifest pool (Scorch and Manifest answers carry a note: Scorch vaults are shared across its pools, and a Manifest vault holds the whole order book); a chain other than Solana returns 400 `unsupported_chain`.
 
 The web app is in [web/](web/) (`cd web && npm install && npm run dev`, set `NEXT_PUBLIC_API_URL`). The miner runs with `npm run miner`, the bot with `npm run bot`.
 
