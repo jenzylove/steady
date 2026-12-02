@@ -22,6 +22,9 @@ describe("stats", () => {
     expect(nodeMinerBlock(all)).toMatchObject({ found: true, status: "active", requestsServed: 0, scored: false, rank: null, rivals: 2 });
     expect(evalBlock({ rows: [{ intent_id: "A", status: "eligible" }, { intent_id: "A", status: "pending" }] })).toMatchObject({ rows: 2, eligible: 1, byIntent: { A: 2 } });
   });
+  it("finds our miner under its registration number too", () => {
+    expect(nodeMinerBlock([{ id: "6203", activation_status: "active", supported_intents: ["LIQUIDITY_DEPTH_VERIFY_GENERAL"], total_requests_served: 300 }])).toMatchObject({ found: true, id: "6203", requestsServed: 300 });
+  });
   it("reports the epoch and date of our score and how far behind the network it is", () => {
     const L = "LIQUIDITY_DEPTH_VERIFY_GENERAL";
     const all = [

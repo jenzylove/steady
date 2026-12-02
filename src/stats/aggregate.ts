@@ -4,6 +4,8 @@ import type { LedgerEntry, LedgerLine } from "../ledger/store.js";
 import { snapshot } from "./counters.js";
 
 export const STEADY_MINER_ID = "7420317";
+/** The node listed the miner as 7420317 until Dec 2 2026, then by its registration number 6203. */
+const STEADY_MINER_IDS = new Set([STEADY_MINER_ID, "6203"]);
 export const MINER_REGISTRATION = 6203;
 export const LIQ_INTENT = "LIQUIDITY_DEPTH_VERIFY_GENERAL";
 export const SUBMITTER = "0xFaEd7d2fD90a4095FF7D52809330ECBe1D9c2e2E";
@@ -53,7 +55,7 @@ async function getJson(f: typeof fetch, url: string, ms: number): Promise<any> {
 const fail = (e: unknown, at: string) => ({ ok: false as const, error: String((e as Error)?.message ?? e).slice(0, 120), at });
 
 export function nodeMinerBlock(all: any[]) {
-  const me = all.find((m) => String(m.id) === STEADY_MINER_ID);
+  const me = all.find((m) => STEADY_MINER_IDS.has(String(m.id)));
   const rivals = all.filter((m) => (m.supported_intents ?? []).includes(LIQ_INTENT));
   if (!me) return { found: false as const, rivals: rivals.length };
   const score = (me.scores ?? []).find((s: any) => s.intent_id === LIQ_INTENT);
@@ -62,7 +64,7 @@ export function nodeMinerBlock(all: any[]) {
   const latestEpoch = seen.length ? Math.max(...seen) : null;
   return {
     found: true as const,
-    id: STEADY_MINER_ID,
+    id: String(me.id),
     status: String(me.activation_status ?? "unknown"),
     registeredAt: me.registered_at ?? null,
     requestsServed: typeof me.total_requests_served === "number" ? me.total_requests_served : 0,
