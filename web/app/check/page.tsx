@@ -6,6 +6,7 @@ import { usePhantom } from "@/components/Nav";
 import { useIdentity } from "@/lib/identity";
 import { EvidenceList } from "@/components/Evidence";
 import Memo from "@/components/Memo";
+import { plain } from "@/components/GuardCard";
 import { buildAccountHandover, buildHiddenApproval, buildSend, buildWalletTakeover, FRIEND, LOOKALIKE, TOKENS, type TokenName } from "@/lib/txbuild";
 
 const VERDICT = {
@@ -13,6 +14,7 @@ const VERDICT = {
   caution: { word: "Caution", line: "It would go through, but read the reasons before you sign.", color: "var(--warn)" },
   block: { word: "Block", line: "Do not sign this.", color: "var(--risk)" },
 } as const;
+const NO_FUNDS = { word: "Can't go through", line: "This wallet does not have enough SOL. Add some SOL, then check it again.", color: "var(--warn)" };
 
 const HISTORY_KEY = "steady-sent-to";
 function readHistory(): string[] { try { const v = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 50) : []; } catch { return []; } }
@@ -64,7 +66,7 @@ export default function CheckPage() {
     let built: ReturnType<typeof buildSend>;
     try { built = buildSend(sender, to.trim(), token, amt); } catch { return setErr({ where: "send", msg: "Steady could not build that send. Check both addresses." }); }
     if (!id.wallet && isLikelyAddress(from)) id.remember(from.trim());
-    run("send", `Send ${amt} ${token} to ${short(to.trim(), 5, 5)}`, sender, built.tx, readHistory(), (r) => { if (r.verdict !== "block") addHistory(built.touches); });
+    run("send", `Send ${amt} ${token} to ${short(to.trim(), 5, 5)}`, sender, built.tx, readHistory(), (r) => { if (r.verdict !== "block" && r.simulation.ok) addHistory(built.touches); });
   };
   const checkBad = (b: (typeof BAD)[number]) => {
     const built = b.build(SAMPLE_WALLET);
@@ -77,8 +79,8 @@ export default function CheckPage() {
   };
 
   const r = res?.result;
-  const v = r ? VERDICT[r.verdict] : null;
-  const errAt = (where: string) => err?.where === where ? <p style={{ color: "var(--risk)", fontSize: 15 }}>{err.msg}</p> : null;
+  const v = r ? (r.simulation.noFunds ? NO_FUNDS : VERDICT[r.verdict]) : null;
+  const errAt = (where: string) => err?.where === where ? <p style={{ color: "var(--risk)", fontSize: 15 }}>{plain(err.msg)}</p> : null;
   const working = (where: string) => busy === where ? <p className="mute" style={{ fontSize: 14 }}><span className="live-dot" /> Running it on mainnet without sending, and screening who it pays with Telegraph sanctions miners. Usually a few seconds.</p> : null;
 
   return (
@@ -204,7 +206,7 @@ export default function CheckPage() {
               <span className="kicker" style={{ display: "block", marginTop: 32 }}>Who it pays or touches</span>
               {r.recipients.length ? <ul className="src" style={{ marginTop: 8 }}>{r.recipients.map((p) => <li key={p}><a className="hash" href={`https://solscan.io/account/${p}`} target="_blank" rel="noreferrer" aria-label={`Open ${p} on Solscan`}>{short(p, 6, 6)}</a></li>)}</ul> : <p className="mute" style={{ marginTop: 8 }}>No one besides you.</p>}
               <span className="kicker" style={{ display: "block", marginTop: 32 }}>Simulation</span>
-              <p style={{ marginTop: 8 }}>{r.simulation.ok ? "It would succeed on mainnet right now." : `It would fail: ${r.simulation.err}`}</p>
+              <p style={{ marginTop: 8 }}>{r.simulation.ok ? "It would succeed on mainnet right now." : `It would not go through: ${r.simulation.err}.`}</p>
               {r.simulation.logsTail.length > 0 && <details className="drawer" style={{ marginTop: 10 }}><summary>Program logs</summary><pre className="logs">{r.simulation.logsTail.join("\n")}</pre></details>}
             </div>
           </div>

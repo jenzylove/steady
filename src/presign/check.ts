@@ -9,7 +9,8 @@ export interface BalanceChange { mint: string; symbol?: string | undefined; delt
 export interface PresignResult {
   verdict: "ok" | "caution" | "block";
   reasons: string[];
-  simulation: { ok: boolean; err?: string | undefined; logsTail: string[] };
+  /** err is a plain sentence, never the raw Solana code. noFunds: a plain SOL send the wallet cannot pay for, with nothing else wrong. */
+  simulation: { ok: boolean; err?: string | undefined; noFunds?: boolean | undefined; logsTail: string[] };
   signerChanges: BalanceChange[];
   ownerChanges: string[]; // token accounts whose owner or delegate would change to someone else
   programs: string[];
@@ -50,6 +51,31 @@ export function controlChanges(tx: VersionedTransaction, signer: string): string
   return [...new Set(out)];
 }
 
+/** Why a simulation failed, in plain words. */
+export function plainFailure(err: unknown, logs: string[]): { short: boolean; text: string } {
+  const e = JSON.stringify(err) ?? "";
+  if (/AccountNotFound/.test(e)) return { short: true, text: "this wallet has no SOL, so it cannot pay for the transaction" };
+  if (/InsufficientFundsForFee/.test(e) || logs.some((l) => /insufficient lamports/i.test(l))) return { short: true, text: "this wallet does not have enough SOL" };
+  if (/InsufficientFundsForRent/.test(e)) return { short: false, text: "it would leave an account with less SOL than Solana requires" };
+  if (logs.some((l) => /insufficient funds/i.test(l))) return { short: false, text: "this wallet does not have enough of the token" };
+  return { short: false, text: "Solana refused it when Steady tried it without sending" };
+}
+
+/** Only SOL transfers out of the signer, plus fee settings. Nothing that could hide a drain behind a failed simulation. */
+export function isPlainSolSend(tx: VersionedTransaction, signer: string): boolean {
+  if (tx.message.addressTableLookups.length) return false;
+  const keys = tx.message.staticAccountKeys.map((k) => k.toBase58());
+  let sends = 0;
+  for (const ix of tx.message.compiledInstructions) {
+    const program = keys[ix.programIdIndex], d = ix.data;
+    if (program === "ComputeBudget111111111111111111111111111111") continue;
+    const transfer = program === SYSTEM && d.length === 12 && d[0] === 2 && !d[1] && !d[2] && !d[3];
+    if (!transfer || keys[ix.accountKeyIndexes[0] ?? -1] !== signer) return false;
+    sends++;
+  }
+  return sends > 0;
+}
+
 async function rpc<T>(ctx: AdapterContext, method: string, params: unknown[]): Promise<T> {
   const res = await ctx.fetch(ctx.heliusRpcUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
   const j = (await res.json()) as { result?: T; error?: { message: string } };
@@ -84,6 +110,7 @@ export async function presign(ctx: AdapterContext, txBase64: string, signer: str
     { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed", accounts: { encoding: "jsonParsed", addresses: [signer, ...accts.map((a) => a.pubkey)] } },
   ]);
   const ok = sim.value.err === null;
+  const failure = ok ? null : plainFailure(sim.value.err, sim.value.logs ?? []);
   const signerChanges: BalanceChange[] = [];
   const ownerChanges: string[] = [];
   const bigOut: string[] = [];
@@ -118,7 +145,7 @@ export async function presign(ctx: AdapterContext, txBase64: string, signer: str
   const solOut = signerChanges.find((c) => c.mint === "SOL" && c.delta < 0);
   if (solOut && solBefore > 0 && -solOut.delta * 1e9 >= solBefore * 0.5) bigOut.push(`${Math.round((-solOut.delta * 1e9 / solBefore) * 100)}% of your SOL`);
   if (control.length) reasons.push(...control);
-  if (!ok) reasons.push(`The transaction would fail: ${JSON.stringify(sim.value.err)}`);
+  if (!ok) reasons.push(`It would not go through: ${failure!.text}`);
   if (ownerChanges.length) reasons.push(`It hands control of your tokens to someone else: ${ownerChanges.join("; ")}`);
   const unknown = programs.filter((p) => !KNOWN_PROGRAMS[p]);
   if (unknown.length) reasons.push(`It calls ${unknown.length} program(s) Steady does not recognise: ${unknown.map((p) => p.slice(0, 4) + "…" + p.slice(-4)).join(", ")}`);
@@ -143,9 +170,11 @@ export async function presign(ctx: AdapterContext, txBase64: string, signer: str
     }));
   }
 
-  const block = !ok || ownerChanges.length > 0 || control.length > 0 || reasons.some((x) => /sanctions|poisoning/.test(x));
+  // A drainer can fail a simulation on purpose, so a failure blocks unless it is a bare SOL send the wallet cannot afford.
+  const noFunds = !!failure?.short && reasons.length === 1 && isPlainSolSend(tx, signer);
+  const block = (!ok && !noFunds) || ownerChanges.length > 0 || control.length > 0 || reasons.some((x) => /sanctions|poisoning/.test(x));
   const verdict = block ? "block" : reasons.length ? "caution" : "ok";
-  return { verdict, reasons, simulation: { ok, err: ok ? undefined : JSON.stringify(sim.value.err), logsTail: (sim.value.logs ?? []).slice(-6) }, signerChanges, ownerChanges, programs: programs.map((p) => KNOWN_PROGRAMS[p] ?? p), recipients, evidence };
+  return { verdict, reasons, simulation: { ok, err: failure?.text, ...(noFunds ? { noFunds } : {}), logsTail: ok ? (sim.value.logs ?? []).slice(-6) : [] }, signerChanges, ownerChanges, programs: programs.map((p) => KNOWN_PROGRAMS[p] ?? p), recipients, evidence };
 }
 
 export function isAddress(s: string): boolean { try { new PublicKey(s); return true; } catch { return false; } }

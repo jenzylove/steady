@@ -28,7 +28,7 @@ export interface BuiltFix { fix: FixSpec; transaction?: string; simulation?: Sim
 export interface BalanceChange { mint: string; symbol?: string; delta: number }
 export interface PresignResult {
   verdict: "ok" | "caution" | "block"; reasons: string[];
-  simulation: { ok: boolean; err?: string; logsTail: string[] };
+  simulation: { ok: boolean; err?: string; noFunds?: boolean; logsTail: string[] };
   signerChanges: BalanceChange[]; ownerChanges: string[]; programs: string[]; recipients: string[]; evidence: Evidence[];
 }
 export type PredictionKind = "liquidation_distance" | "rate_drift" | "peg_band" | "exit_at_size";

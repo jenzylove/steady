@@ -6,6 +6,7 @@ import { post, SOLSCAN_TX, type BuiltFix, type FixSpec, type Signed } from "@/li
 import { short } from "@/lib/format";
 import { usePhantom } from "./Nav";
 import Memo from "./Memo";
+import { plain } from "./GuardCard";
 
 const VERB: Record<string, string> = { repay: "Repay", deposit: "Deposit", withdraw: "Withdraw", revoke: "Revoke", swap: "Swap", move: "Move" };
 
@@ -20,7 +21,7 @@ function plainError(err: string): string {
   if (/InsufficientFunds|insufficient/i.test(err)) return "the wallet does not hold enough of the token to do this right now";
   if (/AccountNotFound/i.test(err)) return "an account this needs does not exist yet (often the wallet has no SOL for fees)";
   if (/BlockhashNotFound/i.test(err)) return "the network moved on before it could be tried; prepare it again";
-  return err;
+  return "Solana refused it when Steady tried it without sending";
 }
 
 /** True when the API has a builder for this fix (see src/fix/build.ts). Others are shown as advice only. */
@@ -92,7 +93,7 @@ export default function FixPanel({ wallet, fix, adviceMemo }: { wallet: string; 
 
       {!buildable && <p className="mute" style={{ fontSize: 14 }}>Steady cannot build this one for you yet. You can do it in {fix.protocol}&apos;s own app.</p>}
       {state === "building" && <p className="mute" style={{ fontSize: 14 }}><span className="live-dot" /> Steady rereads the wallet, builds the {VERB[fix.action]?.toLowerCase() ?? fix.action} for it, and runs it on mainnet without sending. This takes about half a minute.</p>}
-      {state === "error" && <p style={{ color: "var(--risk)" }}>{err}</p>}
+      {state === "error" && <p style={{ color: "var(--risk)" }}>{plain(err)}</p>}
 
       {state === "built" && built && (
         <div className="fix-result">
@@ -129,7 +130,7 @@ export default function FixPanel({ wallet, fix, adviceMemo }: { wallet: string; 
                   </span>
                 </>
               )}
-              {signErr && <p style={{ color: "var(--risk)", width: "100%", fontSize: 14 }}>{signErr}</p>}
+              {signErr && <p style={{ color: "var(--risk)", width: "100%", fontSize: 14 }}>{plain(signErr)}</p>}
             </div>
           )}
           <button className="linkbtn" style={{ fontSize: 14, marginTop: 14 }} onClick={prepare}>Prepare it again with fresh numbers</button>
