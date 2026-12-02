@@ -16,7 +16,7 @@ Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the
 <p align="center">
 <img alt="Telegraph Season II" src="https://img.shields.io/badge/Telegraph-Season%20II-c6f432">
 <img alt="Solana mainnet reads" src="https://img.shields.io/badge/Solana-mainnet%20reads-14F195">
-<img alt="tests" src="https://img.shields.io/badge/tests-158%20passing-informational">
+<img alt="tests" src="https://img.shields.io/badge/tests-159%20passing-informational">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-lightgrey">
 </p>
 

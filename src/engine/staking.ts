@@ -130,7 +130,9 @@ export async function telegraphRate(r: StakeRate, now: number): Promise<{ q: Quo
 }
 
 const evidenceOf = (q: QuorumResult<number>): Evidence[] => q.answers.map((a) => ({
-  intent: a.intent, minerId: a.minerId, minerName: a.minerName, role: a.role, used: a.used, rejectReason: a.rejectReason ?? a.error,
+  intent: a.intent, minerId: a.minerId, minerName: a.minerName, role: a.role, used: a.used,
+  // Miner and node errors are technical; the page shows one plain sentence instead.
+  rejectReason: a.used ? undefined : !a.ok ? "this miner could not answer the question" : a.rejectReason === "field missing" ? "its answer had no rate in it" : a.rejectReason,
   signalHash: a.signalHash, receiptHash: (a.receipt as { receipt_hash?: string } | undefined)?.receipt_hash, costUsd: a.costUsd,
   summary: typeof a.result?.supply_apy === "number" ? `said ${a.result.supply_apy}% a year` : "no usable rate",
 }));

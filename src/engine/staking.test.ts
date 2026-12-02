@@ -93,6 +93,11 @@ describe("idle SOL", () => {
     expect(valid(5.1)).toBeUndefined();
     expect(pinned).toEqual(["2", "3"]);
   });
+  it("never shows a miner's raw error", async () => {
+    quorum.mockResolvedValue({ ...agreed, answers: [...agreed.answers, { intent: "x", ok: false, used: false, error: 'miner "zk" request input "project" violates its declared contract' }, { intent: "x", ok: true, used: false, rejectReason: "field missing", result: {} }] });
+    const o = await stakingOpportunities(port(sol(10)), ctx(), { telegraph: true });
+    expect(o.findings[0]!.evidence.map((e) => e.rejectReason)).toEqual([undefined, "this miner could not answer the question", "its answer had no rate in it"]);
+  });
   it("skips pools that cost too much to leave", async () => {
     quorum.mockResolvedValue(agreed);
     expect((await stakingOpportunities(port(sol(10)), ctx({ tripPct: 2 }), { telegraph: true })).findings).toEqual([]);
