@@ -31,7 +31,7 @@ export interface PresignResult {
   simulation: { ok: boolean; err?: string; noFunds?: boolean; logsTail: string[] };
   signerChanges: BalanceChange[]; ownerChanges: string[]; programs: string[]; recipients: string[]; evidence: Evidence[];
 }
-export type PredictionKind = "liquidation_distance" | "rate_drift" | "peg_band" | "exit_at_size";
+export type PredictionKind = "liquidation_distance" | "rate_drift" | "peg_band" | "exit_at_size" | "staking_rate";
 export interface Prediction {
   id: string; kind: PredictionKind; wallet?: string; subject: string; claim: string;
   params: Record<string, number | string>; madeAt: string; settleAt: string;

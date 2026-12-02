@@ -6,6 +6,7 @@ import { exitCost } from "../engine/risk/exit.js";
 import { healthFactor } from "../engine/risk/health.js";
 import { KAMINO_API } from "../engine/adapters/kamino.js";
 import { getPrices } from "../engine/adapters/lib.js";
+import { readPools, yearlyPct } from "../engine/staking.js";
 import { Ledger, type Outcome, type Score, type SettlementBody } from "./store.js";
 import { KAMINO_MAIN_MARKET, readKaminoMetrics, readLoan } from "./make.js";
 
@@ -28,6 +29,7 @@ const str = (p: Prediction, k: string): string => {
 export function judge(p: Prediction, value: number): boolean {
   switch (p.kind) {
     case "rate_drift":
+    case "staking_rate":
     case "peg_band":
       return value >= num(p, "lo") && value <= num(p, "hi");
     case "exit_at_size":
@@ -69,6 +71,14 @@ export async function readOutcome(ctx: AdapterContext, p: Prediction): Promise<{
       const price = (await getPrices(ctx, [p.subject])).get(p.subject);
       if (price == null) throw new Error(`no Jupiter price for ${p.subject}`);
       return { value: price, source: { kind: "price_api", ref: "https://lite-api.jup.ag/price/v3", fetchedAt } };
+    }
+    case "staking_rate": {
+      const { pools, slot } = await readPools(ctx);
+      const p0 = pools.find((x) => x.meta.pool === p.subject);
+      if (!p0) throw new Error("stake pool not readable; left open");
+      const epochs = p0.state.epoch - num(p, "startEpoch");
+      if (epochs < 1) throw new Error("the pool has not finished an epoch since the call; left open");
+      return { value: yearlyPct(p0.state.solPerToken / num(p, "startSolPerToken") - 1, epochs, num(p, "epochDays")), source: { kind: "chain", ref: `getMultipleAccounts(stake pool ${p.subject})`, slot, fetchedAt } };
     }
     case "exit_at_size": {
       const c = await exitCost(ctx, p.subject, str(p, "tokenIn"), num(p, "amount"));

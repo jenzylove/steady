@@ -58,7 +58,7 @@ function FindingRow({ f, wallet, idx, memo }: { f: Finding; wallet: string; idx:
   return (
     <li className="finding" style={{ animationDelay: `${idx * 90}ms` }}>
       <div className="f-side">
-        <span className={`tag ${f.kind === "opportunity" ? "vial" : sevClass(f.severity)}`}>{f.kind === "opportunity" ? "Money on the table" : sevWord[f.severity] ?? f.severity}</span>
+        <span className={`tag ${f.kind === "opportunity" && f.code !== "staked_sol_stay" ? "vial" : sevClass(f.severity)}`}>{f.code === "staked_sol_stay" ? "Doing fine" : f.kind === "opportunity" ? "Money on the table" : sevWord[f.severity] ?? f.severity}</span>
       </div>
       <div className="f-main">
         <h3 className="f-title">{sentence(f.title)}</h3>
@@ -94,7 +94,7 @@ function FindingRow({ f, wallet, idx, memo }: { f: Finding; wallet: string; idx:
 function Result({ advice, memo }: { advice: Advice; memo: Signed<Advice> }) {
   const sorted = [...advice.findings].sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || (a.kind === "risk" ? -1 : 1));
   const risks = sorted.filter((f) => f.kind === "risk" && f.severity !== "info").length;
-  const opps = sorted.filter((f) => f.kind === "opportunity").length;
+  const opps = sorted.filter((f) => f.kind === "opportunity" && f.code !== "staked_sol_stay").length;
   const checks = advice.checks ?? [];
   const headline = risks ? `${risks} thing${risks === 1 ? "" : "s"} could hurt this wallet.` : "Nothing here is close to hurting this wallet.";
   return (
@@ -114,7 +114,7 @@ function Result({ advice, memo }: { advice: Advice; memo: Signed<Advice> }) {
       {sorted.length ? (
         <ol className="findings">{sorted.map((f, k) => <FindingRow key={f.id} f={f} wallet={advice.wallet} idx={k} memo={memo} />)}</ol>
       ) : (
-        <p className="big ink2" style={{ padding: "40px 0", borderTop: "1px solid var(--line)" }}>Steady found no loans near liquidation, no risky delegations, no depegs and no idle stablecoins worth moving. Nothing to fix.</p>
+        <p className="big ink2" style={{ padding: "40px 0", borderTop: "1px solid var(--line)" }}>Steady found no loans near liquidation, no risky delegations, no depegs, and no idle SOL or stablecoins worth moving. Nothing to fix.</p>
       )}
 
       <DepegCard wallet={advice.wallet} />

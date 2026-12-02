@@ -5,6 +5,7 @@ import type { Advice, Evidence, Finding } from "./types.js";
 import { readPortfolio } from "../portfolio.js";
 import { holdingFindings, loanFindings, STABLES, totalUsd } from "./rules.js";
 import { ask, quorum, type Answer } from "../../telegraph/client.js";
+import { stakingOpportunities } from "../staking.js";
 
 const LLAMA_POOLS = "https://yields.llama.fi/pools";
 const LENDING_PROJECTS: Record<string, string> = { "kamino-lend": "kamino", "marginfi-lending": "marginfi", "save": "save" };
@@ -141,12 +142,14 @@ export async function advise(wallet: string, ctx: AdapterContext, opts: { telegr
   const r = await readPortfolio(wallet, ctx);
   const findings: Finding[] = [...loanFindings(r.loans), ...holdingFindings(r.positions)];
   let cost = 0;
-  const [rates, alerts] = await Promise.all([
+  const [rates, staking, alerts] = await Promise.all([
     rateOpportunities(r, ctx, { telegraph }).catch((e) => { r.gaps.push(`rates: ${scrub(String(e)).slice(0, 120)}`); return { findings: [], cost: 0 }; }),
+    stakingOpportunities(r, ctx, { telegraph }).catch((e) => ({ findings: [] as Finding[], cost: 0, gaps: [`staking: ${scrub(String(e)).slice(0, 120)}`] })),
     telegraph ? protocolAlerts(r).catch((e) => { r.gaps.push(`protocol alerts: ${scrub(String(e)).slice(0, 120)}`); return { findings: [], cost: 0, checks: [] as Evidence[], reused: 0 }; }) : Promise.resolve({ findings: [], cost: 0, checks: [] as Evidence[], reused: 0 }),
   ]);
-  findings.push(...rates.findings, ...alerts.findings);
-  cost += rates.cost + alerts.cost;
+  findings.push(...rates.findings, ...staking.findings, ...alerts.findings);
+  r.gaps.push(...staking.gaps);
+  cost += rates.cost + staking.cost + alerts.cost;
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 } as const;
   findings.sort((a, b) => order[a.severity] - order[b.severity]);
   return { wallet, at: ctx.now().toISOString(), totalUsd: totalUsd(r), findings, gaps: r.gaps, costUsd: Math.round(cost * 1000) / 1000, checks: alerts.checks, reusedAnswers: alerts.reused ?? 0 };

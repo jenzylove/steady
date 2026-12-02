@@ -15,7 +15,7 @@ export interface KindSummary {
   usdAtStake: number | null;
 }
 
-const KINDS: PredictionKind[] = ["rate_drift", "peg_band", "exit_at_size", "liquidation_distance"];
+const KINDS: PredictionKind[] = ["rate_drift", "staking_rate", "peg_band", "exit_at_size", "liquidation_distance"];
 const USD_KINDS = new Set<PredictionKind>(["liquidation_distance", "exit_at_size"]);
 
 function stat(items: { hit: boolean; absError?: number | undefined }[]): RateStat {

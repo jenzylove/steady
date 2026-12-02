@@ -58,7 +58,7 @@ export interface Advice {
 }
 
 /** A short horizon call that settles from Steady's own mainnet reads. */
-export type PredictionKind = "liquidation_distance" | "rate_drift" | "peg_band" | "exit_at_size";
+export type PredictionKind = "liquidation_distance" | "rate_drift" | "peg_band" | "exit_at_size" | "staking_rate";
 
 export interface Prediction {
   id: string;

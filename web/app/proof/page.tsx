@@ -14,6 +14,7 @@ type Entry = LedgerEntry & { firstMemo?: { digest: string } };
 const KINDS: Record<PredictionKind, { name: string; ask: string }> = {
   liquidation_distance: { name: "Loans stay safe", ask: "Will this loan still be above liquidation in 24 hours?" },
   rate_drift: { name: "Rates hold", ask: "Will this lending rate stay in its band for 72 hours?" },
+  staking_rate: { name: "Staking pays", ask: "Will this staking token really pay what Steady planned, over 72 hours?" },
   peg_band: { name: "Stablecoins hold", ask: "Will this stablecoin stay within half a cent of a dollar?" },
   exit_at_size: { name: "Big sales stay cheap", ask: "Can a large SOL sale still get out at a low price impact?" },
 };

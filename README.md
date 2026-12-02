@@ -16,7 +16,7 @@ Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the
 <p align="center">
 <img alt="Telegraph Season II" src="https://img.shields.io/badge/Telegraph-Season%20II-c6f432">
 <img alt="Solana mainnet reads" src="https://img.shields.io/badge/Solana-mainnet%20reads-14F195">
-<img alt="tests" src="https://img.shields.io/badge/tests-142%20passing-informational">
+<img alt="tests" src="https://img.shields.io/badge/tests-158%20passing-informational">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-lightgrey">
 </p>
 
@@ -44,6 +44,7 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 | [Arm a guard](https://steady.jdollar.site/app) | Connect Phantom on a wallet with a Kamino loan, pick a line, sign the rescue once. Steady checks every 45 seconds and sends it at the line | Phantom | 3 min |
 | [Open the sample wallet](https://steady.jdollar.site/app?wallet=44tDHrCk3yr91ruoGk9VZMHJoKDjviuHAXZrwYBfsCaS) | A real Kamino JLP loan about 12% from liquidation, the Telegraph answers bought for it, and **Prepare fix**: a repay with collateral built and simulated on mainnet | none | 1 min |
 | [Paste your own wallet](https://steady.jdollar.site/app) | The same read on any Solana address | none | 1 min |
+| [Put idle SOL to work](https://steady.jdollar.site/app) | On a wallet with more than 0.22 SOL: the staking pool Steady would pick, what it really paid on chain, the miner answers it threw out, and a swap simulated on mainnet | none to see it, Phantom to stake | 1 min |
 | [Check a transaction](https://steady.jdollar.site/check) | Steady simulates a transaction before you sign and blocks takeovers, hidden approvals and lookalike addresses | none | 1 min |
 | [Proof](https://steady.jdollar.site/proof) | The forward prediction ledger against a blind frontier model, signed calls that settle from chain reads | none | 2 min |
 | [Miner](https://steady.jdollar.site/miner) | Steady's own Telegraph miner answering pool depth from the vaults (Orca, Raydium, Meteora, Byreal, BisonFi, Scorch, Manifest) | none | 1 min |
@@ -57,7 +58,8 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 3. **Builds the fix.** For the sample loan, Steady uses Kamino's SDK to flash borrow, repay the USDT, withdraw JLP and swap it back in one transaction, so no spare tokens are needed. It runs on mainnet first without sending, then Phantom asks you to approve.
 4. **Checks before you sign.** Paste or build a transaction and Steady simulates it against your real accounts. It blocks any change of owner or authority over your wallet, token or stake accounts, flags large outflows to addresses that are not in your history, and screens recipients.
 5. **Signs every recommendation.** Each result is an EIP-191 signed memo over the exact numbers, sources and Telegraph receipts. `POST /verify` recomputes it. A fix memo is only signed when the fix came from Steady's own signed advice for that wallet.
-6. **Keeps watching.** The Telegram bot sweeps watched wallets every 15 minutes and sends the alert with the fix ready.
+6. **Puts idle SOL to work.** Steady reads six Solana staking pools from their own accounts and works out what each really paid in its last epoch. It plans with the lower of that and the published rate, measures the cost of getting in and out at your size, and only recommends pools that use at least five validators. A Telegraph rate miner has to confirm the rate, or there is no sign button. If your staking token is already good enough, Steady says stay put. Solana only; natively staked SOL is shown but not compared, because validator tips are not in the numbers Steady can read.
+7. **Keeps watching.** The Telegram bot sweeps watched wallets every 15 minutes and sends the alert with the fix ready.
 
 ## Telegraph integration
 
@@ -69,6 +71,7 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 | Paid asks over x402 (Base Sepolia test USDC, $0.05 cap per answer, daily cap that resets at 00:00 UTC) | [src/telegraph/client.ts](src/telegraph/client.ts) |
 | `NEWS_SEARCH_GENERAL` per protocol held, judged by code | [src/engine/advice/advise.ts](src/engine/advice/advise.ts) |
 | `CRYPTO_YIELD_RATE_GENERAL` checked against the public rate | [src/engine/advice/advise.ts](src/engine/advice/advise.ts) |
+| `CRYPTO_YIELD_RATE_GENERAL` for staking pools, each answer checked against what the pool paid on chain; on Dec 2 2026 the miners ranked 2 and 3 answered 511% for JupSOL, which paid about 5% | [src/engine/staking.ts](src/engine/staking.ts) |
 | `SANCTIONS_SCREENING_MATCH_GENERAL` for recipients before signing | [src/presign/check.ts](src/presign/check.ts) |
 | Receipt hash, signal hash and cost kept in every memo | [src/memo/memo.ts](src/memo/memo.ts) |
 | Miner for `LIQUIDITY_DEPTH_VERIFY_GENERAL`, registration 6203, active | [src/miner/](src/miner/), [miner/steady-liquidity.yaml](miner/steady-liquidity.yaml) |
@@ -76,7 +79,7 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 
 **Mission:** 14, Web3 Native and DeFi.
 
-**Network:** Solana mainnet for every read and simulation. Telegraph payments on Base Sepolia (test USDC); miner and evaluation material on the Telegraph testnet node (Ethereum Sepolia registry). Steady never holds keys for your wallet. The only transaction it ever sends is a Guard rescue you signed yourself, and you can cancel it with one signature.
+**Network:** Solana mainnet for every read and simulation. Telegraph payments in test USDC, on Base Sepolia and, for routed questions, on Monad testnet; miner and evaluation material on the Telegraph testnet node (Ethereum Sepolia registry). Steady never holds keys for your wallet. The only transactions it ever sends are the Guard rescue and the depeg swap you signed yourself, and you can cancel them with one signature.
 
 ## Measured, not guessed
 

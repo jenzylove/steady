@@ -29,5 +29,8 @@ export async function readPortfolio(wallet: string, ctx: AdapterContext, adapter
   // Exponent reads PT and YT with maturity facts; drop the plain wallet copy of the same mint so value is not counted twice.
   const exp = new Set(out.positions.filter((p) => p.protocol === "exponent" && p.mint).map((p) => p.mint));
   if (exp.size) out.positions = out.positions.filter((p) => !(p.protocol === "wallet" && p.kind === "token" && p.mint && exp.has(p.mint)));
+  // The stake reader reports staking tokens with their SOL value; drop the plain wallet copy so they are not counted twice.
+  const lst = new Set(out.positions.filter((p) => p.protocol === "lst" && p.mint).map((p) => p.mint));
+  if (lst.size) out.positions = out.positions.filter((p) => !(p.protocol === "wallet" && p.kind === "token" && p.mint && lst.has(p.mint)));
   return out;
 }

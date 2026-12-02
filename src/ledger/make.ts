@@ -7,11 +7,12 @@ import { healthFactor } from "../engine/risk/health.js";
 import { kaminoAdapter, KAMINO_API } from "../engine/adapters/kamino.js";
 import { getProgramAccounts, getJson } from "../engine/adapters/lend-lib.js";
 import { getMultiple, getPrices, u128, pk } from "../engine/adapters/lib.js";
+import { plannedPct, stakeRates, type StakeRate } from "../engine/staking.js";
 
 export const KAMINO_MAIN_MARKET = "7u3HeHxYDLhnCoErrtycNokbQYbWGzLs6JSDqGAv5PfF";
 export const KLEND_PROGRAM = "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD";
 export const HOUR = 3600_000;
-export const HORIZON_HOURS = { rate_drift: 72, peg_band: 24, exit_at_size: 24, liquidation_distance: 24 } as const;
+export const HORIZON_HOURS = { rate_drift: 72, peg_band: 24, exit_at_size: 24, liquidation_distance: 24, staking_rate: 72 } as const;
 
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
 const r2 = (x: number) => Math.round(x * 1e2) / 1e2;
@@ -151,6 +152,25 @@ export function buildLiquidationDistance(x: LiqInput, now: Date): Prediction {
     },
     usdAtStake: Math.round(x.debtUsd),
   };
+}
+
+// ---------- staking_rate ----------
+export function buildStakingRate(x: Pick<StakeRate, "symbol" | "mint" | "pool" | "solPerToken" | "poolEpoch" | "chainPct" | "publicPct">, epochDays: number, now: Date): Prediction {
+  const { madeAt, settleAt, idPrefix, tag } = base("staking_rate", x.pool, now);
+  const pct = plannedPct(x), b = rateBand(pct);
+  const lo = r2(b.lo), hi = r2(b.hi);
+  return {
+    id: `${idPrefix}:${tag}`, kind: "staking_rate", subject: x.pool, madeAt, settleAt,
+    claim: `${x.symbol} really pays between ${lo}% and ${hi}% a year over the next 72 hours, measured on its own pool`,
+    params: { symbol: x.symbol, mint: x.mint, lo, hi, horizonHours: 72, startSolPerToken: x.solPerToken, startEpoch: x.poolEpoch, epochDays: r4(epochDays), lastEpochPct: r4(x.chainPct), publishedPct: r4(x.publicPct), source: "Solana mainnet stake pool account (total lamports / token supply)",
+      question: `The Solana staking token ${x.symbol} grows in value against SOL every epoch. Over the 72 hours ending ${settleAt}, will that growth, as a yearly rate, be between ${lo}% and ${hi}%? Set "value" to your estimate of the yearly rate in percent.` },
+    steady: { verdict: true, value: r4(pct), why: `The pool grew at ${r2(x.chainPct)}% a year in its last epoch and the published rate is ${r2(x.publicPct)}%. Steady plans with the lower one and calls that it holds inside the band.` },
+  };
+}
+
+export async function makeStakingRate(ctx: AdapterContext): Promise<{ predictions: Prediction[]; gaps: string[] }> {
+  const s = await stakeRates(ctx);
+  return { predictions: s.rates.map((x) => buildStakingRate(x, s.epochDays, ctx.now())), gaps: s.gaps };
 }
 
 // ---------- live readers ----------
@@ -294,6 +314,7 @@ export async function makeAll(ctx: AdapterContext): Promise<{ predictions: Predi
   };
   await run("rate_drift", () => makeRateDrift(ctx));
   await run("peg_band", () => makePegBand(ctx));
+  await run("staking_rate", () => makeStakingRate(ctx));
   await run("exit_at_size", () => makeExitAtSize(ctx));
   await run("liquidation_distance", () => makeLiquidationDistance(ctx));
   return { predictions, gaps };

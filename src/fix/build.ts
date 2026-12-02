@@ -5,6 +5,8 @@ import { createRevokeInstruction, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from
 import type { AdapterContext, Position } from "../engine/types.js";
 import type { FixSpec } from "../engine/advice/types.js";
 import { kaminoRepay, kaminoWithdraw } from "./kamino-sdk.js";
+import { readPools } from "../engine/staking.js";
+import { SOL_MINT } from "../engine/adapters/lib.js";
 
 const KTX = "https://api.kamino.finance/ktx/klend";
 const JUP = "https://lite-api.jup.ag/swap/v1";
@@ -72,10 +74,21 @@ export async function buildFix(ctx: AdapterContext, wallet: string, fix: FixSpec
     if (fix.action === "swap" && fix.mintIn && fix.mintOut) {
       const dec = await rpc<{ value: { decimals: number } }>(ctx, "getTokenSupply", [fix.mintIn]);
       const raw = Math.floor(fix.amount * 10 ** dec.value.decimals);
-      const quote = await (await ctx.fetch(`${JUP}/quote?inputMint=${fix.mintIn}&outputMint=${fix.mintOut}&amount=${raw}&slippageBps=50`)).json();
+      const quote = (await (await ctx.fetch(`${JUP}/quote?inputMint=${fix.mintIn}&outputMint=${fix.mintOut}&amount=${raw}&slippageBps=50`)).json()) as { outAmount?: string; otherAmountThreshold?: string };
+      // Staking SOL: compare the swap with the pool's own on chain value before anyone signs.
+      let summary: string | undefined;
+      if (fix.mintIn === SOL_MINT) {
+        const pool = (await readPools(ctx)).pools.find((p) => p.meta.mint === fix.mintOut);
+        if (pool) {
+          const tokens = Number(quote.outAmount) / 1e9, worth = tokens * pool.state.solPerToken;
+          if (!(worth > 0)) return { fix, builder: "jupiter", unsupported: "there is no swap price right now. Try again in a minute." };
+          if (worth < fix.amount * 0.995) return { fix, builder: "jupiter", unsupported: `the swap would give back only ${worth.toFixed(4)} SOL of value for ${fix.amount} SOL, so Steady will not prepare it` };
+          summary = `${fix.amount} SOL becomes about ${tokens.toFixed(4)} ${pool.meta.symbol}, worth ${worth.toFixed(4)} SOL at the pool's own rate. If the price moves, you get at least ${(Number(quote.otherAmountThreshold) / 1e9).toFixed(4)} ${pool.meta.symbol} or nothing happens.`;
+        }
+      }
       const sw = (await (await ctx.fetch(`${JUP}/swap`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quoteResponse: quote, userPublicKey: wallet, dynamicComputeUnitLimit: true }) })).json()) as { swapTransaction?: string; error?: string };
       if (!sw.swapTransaction) return { fix, builder: "jupiter", unsupported: sw.error ?? "no swap transaction" };
-      return { fix, builder: "jupiter", transaction: sw.swapTransaction, simulation: await simulate(ctx, sw.swapTransaction) };
+      return { fix, builder: "jupiter", ...(summary ? { summary } : {}), transaction: sw.swapTransaction, simulation: await simulate(ctx, sw.swapTransaction) };
     }
     return { fix, builder: "none", unsupported: `no builder yet for ${fix.action} on ${fix.protocol}` };
   } catch (e) {

@@ -42,6 +42,15 @@ const LABELS: Record<string, string> = {
   sharePct: "Share of wallet",
   usd: "Value",
   totalUsd: "All holdings before debt",
+  stakeInto: "Stake into",
+  paidOnChainPct: "Last epoch, as a yearly rate",
+  publishedPct: "Published rate",
+  costInAndOutPct: "Cost to get in and out",
+  validators: "Validators it uses",
+  widestSpread: "Most spread out option",
+  worthSol: "Worth in SOL",
+  bestOther: "Best other option",
+  extraSolPerYear: "Extra SOL per year if moved",
 };
 export const label = (k: string) => LABELS[k] ?? sentence(k.replace(/([A-Z])/g, " $1").toLowerCase());
 
