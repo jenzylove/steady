@@ -107,6 +107,7 @@ function ThemeToggle() {
 const LINKS = [
   { href: "/app", label: "App" },
   { href: "/check", label: "Check a transaction" },
+  { href: "/validator", label: "Validators" },
   { href: "/proof", label: "Proof" },
   { href: "/miner", label: "Miner" },
 ];

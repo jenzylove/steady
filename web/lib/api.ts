@@ -12,7 +12,7 @@ export interface Evidence {
   intent: string; minerId?: string; minerName?: string; role?: "answer" | "verify" | "compare";
   used: boolean; rejectReason?: string; signalHash?: string; receiptHash?: string; costUsd?: number; summary: string;
 }
-export type FixAction = "repay" | "deposit" | "withdraw" | "revoke" | "swap" | "move" | "stake";
+export type FixAction = "repay" | "deposit" | "withdraw" | "revoke" | "swap" | "move" | "stake" | "unstake";
 export interface FixSpec {
   action: FixAction; protocol: string; account?: string; mintIn?: string; mintOut?: string; amount: number; reason: string;
   expected?: { metric: string; before: number; after: number };

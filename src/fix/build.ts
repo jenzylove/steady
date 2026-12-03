@@ -79,6 +79,17 @@ export async function buildFix(ctx: AdapterContext, wallet: string, fix: FixSpec
       const tx = Buffer.from(new VersionedTransaction(msg).serialize()).toString("base64");
       return { fix, builder: "spl-token revoke", transaction: tx, simulation: await simulate(ctx, tx) };
     }
+    if (fix.action === "unstake" && fix.account) {
+      // Only a stake account this wallet controls; Solana itself refuses anyone else.
+      const acct = await rpc<{ value: { owner: string; data: { parsed?: { info?: { meta?: { authorized?: { staker?: string } } } } } } | null }>(ctx, "getAccountInfo", [fix.account, { encoding: "jsonParsed" }]);
+      if (acct.value?.owner !== StakeProgram.programId.toBase58()) return { fix, builder: "stake", unsupported: "this is not a stake account" };
+      if (acct.value.data.parsed?.info?.meta?.authorized?.staker !== wallet) return { fix, builder: "stake", unsupported: "this wallet cannot unstake that account" };
+      const { value } = await rpc<{ value: { blockhash: string } }>(ctx, "getLatestBlockhash", [{ commitment: "confirmed" }]);
+      const ixs = StakeProgram.deactivate({ stakePubkey: new PublicKey(fix.account), authorizedPubkey: new PublicKey(wallet) }).instructions;
+      const tx = Buffer.from(new VersionedTransaction(new TransactionMessage({ payerKey: new PublicKey(wallet), recentBlockhash: value.blockhash, instructions: ixs }).compileToV0Message()).serialize()).toString("base64");
+      return { fix, builder: "solana stake program", transaction: tx, simulation: await simulate(ctx, tx),
+        summary: `Starts unstaking ${fix.amount} SOL. It stops earning now and can be withdrawn to your wallet in about 2 days, at the next epoch change. Nothing leaves the stake account until you withdraw it.` };
+    }
     if (fix.action === "stake") {
       // Only the validator Steady itself recommends; the stake account belongs to the owner, who alone can unstake or withdraw.
       if (fix.account !== P2P_VALIDATOR.vote || !(fix.amount > 0)) return { fix, builder: "stake", unsupported: "Steady only prepares direct staking with P2P.org's validator" };

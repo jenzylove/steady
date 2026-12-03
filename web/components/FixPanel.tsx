@@ -8,7 +8,7 @@ import { usePhantom } from "./Nav";
 import Memo from "./Memo";
 import { plain } from "./GuardCard";
 
-const VERB: Record<string, string> = { repay: "Repay", deposit: "Deposit", withdraw: "Withdraw", revoke: "Revoke", swap: "Swap", move: "Move", stake: "Stake" };
+const VERB: Record<string, string> = { repay: "Repay", deposit: "Deposit", withdraw: "Withdraw", revoke: "Revoke", swap: "Swap", move: "Move", stake: "Stake", unstake: "Unstake" };
 
 function b64ToBytes(b64: string): Uint8Array {
   const bin = atob(b64);
@@ -28,7 +28,7 @@ function plainError(err: string): string {
 export function hasBuilder(fix: FixSpec): boolean {
   if (fix.protocol === "kamino" && (fix.action === "repay" || fix.action === "withdraw" || fix.action === "deposit")) return true;
   if (fix.protocol === "marginfi" && fix.action === "repay" && !!fix.account && !!fix.mintIn) return true;
-  if (fix.action === "stake" && !!fix.account) return true;
+  if ((fix.action === "stake" || fix.action === "unstake") && !!fix.account) return true;
   if (fix.action === "revoke" && !!fix.account) return true;
   if (fix.action === "swap" && !!fix.mintIn && !!fix.mintOut) return true;
   return false;

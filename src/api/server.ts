@@ -19,6 +19,7 @@ import { makeStats } from "../stats/aggregate.js";
 import { bump } from "../stats/counters.js";
 import { guardRoute, startGuardJobs } from "../guard/routes.js";
 import { booksRoute } from "../acp/books.js";
+import { missedSol, readNetwork, validatorHealth } from "../engine/validators.js";
 
 const ctx = makeContext();
 const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "*").split(",");
@@ -138,6 +139,20 @@ const server = createServer(async (req, res) => {
       const intact = await verify(memo).catch(() => false);
       const fromSteady = !!steady && memo.signer.toLowerCase() === steady.toLowerCase();
       return send(res, 200, { valid: intact && fromSteady, intact, fromSteady, steadySigner: steady }, origin);
+    }
+
+    if (req.method === "GET" && url.pathname === "/validator") {
+      // One validator's health against the network, from chain reads only. No wallet needed.
+      const vote = url.searchParams.get("vote") ?? "";
+      if (!isAddress(vote)) return send(res, 400, { error: "that is not a Solana address" }, origin);
+      if (!allow(req)) return send(res, 429, { error: `free limit of ${FREE_RUNS} checks a day reached` }, origin);
+      const net = await readNetwork(ctx);
+      try {
+        const h = await validatorHealth(ctx, vote, net);
+        const median = [...net.median.entries()].map(([epoch, perSol]) => ({ epoch, perSol }));
+        bump("validatorChecks");
+        return send(res, 200, { health: h, median, epochDays: net.epochDays, missedPer1000Sol: missedSol(h, 1000, net), offlineCount: [...net.rows.values()].filter((r) => r.offline).length, offlineSol: Math.round([...net.rows.values()].filter((r) => r.offline).reduce((t, r) => t + r.activatedStake, 0) / 1e9) }, origin);
+      } catch { return send(res, 404, { error: "that address is not a Solana validator's vote account" }, origin); }
     }
 
     if (req.method === "GET" && url.pathname === "/stats") return send(res, 200, await stats(), origin);

@@ -58,7 +58,7 @@ function FindingRow({ f, wallet, idx, memo }: { f: Finding; wallet: string; idx:
   return (
     <li className="finding" style={{ animationDelay: `${idx * 90}ms` }}>
       <div className="f-side">
-        <span className={`tag ${f.kind === "opportunity" && f.code !== "staked_sol_stay" ? "vial" : sevClass(f.severity)}`}>{f.code === "staked_sol_stay" ? "Doing fine" : f.kind === "opportunity" ? "Money on the table" : sevWord[f.severity] ?? f.severity}</span>
+        <span className={`tag ${f.kind === "opportunity" && f.code !== "staked_sol_stay" && f.code !== "validator_ok" ? "vial" : sevClass(f.severity)}`}>{f.code === "staked_sol_stay" || f.code === "validator_ok" ? "Doing fine" : f.kind === "opportunity" ? "Money on the table" : sevWord[f.severity] ?? f.severity}</span>
       </div>
       <div className="f-main">
         <h3 className="f-title">{sentence(f.title)}</h3>
@@ -94,7 +94,7 @@ function FindingRow({ f, wallet, idx, memo }: { f: Finding; wallet: string; idx:
 function Result({ advice, memo }: { advice: Advice; memo: Signed<Advice> }) {
   const sorted = [...advice.findings].sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || (a.kind === "risk" ? -1 : 1));
   const risks = sorted.filter((f) => f.kind === "risk" && f.severity !== "info").length;
-  const opps = sorted.filter((f) => f.kind === "opportunity" && f.code !== "staked_sol_stay").length;
+  const opps = sorted.filter((f) => f.kind === "opportunity" && f.code !== "staked_sol_stay" && f.code !== "validator_ok").length;
   const checks = advice.checks ?? [];
   const headline = risks ? `${risks} thing${risks === 1 ? "" : "s"} could hurt this wallet.` : "Nothing here is close to hurting this wallet.";
   return (
