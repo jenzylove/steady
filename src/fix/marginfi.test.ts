@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PublicKey } from "@solana/web3.js";
-import { endFlash, healthMetas, startFlash } from "./marginfi.js";
+import { endFlash, healthMetas, jup, startFlash } from "./marginfi.js";
 import { guardHealth, rescueSize } from "../guard/guard.js";
 import type { LoanAccount } from "../engine/types.js";
 
@@ -38,5 +38,15 @@ describe("guard on a marginfi loan", () => {
   });
   it("sizes the fall from the fresh health it is given", () => {
     expect(rescueSize(loan(), 1.1, 1.35, 1.25).atDropPct).toBeCloseTo(1 - 1.1 / 1.25 + 0.04, 6);
+  });
+});
+
+describe("a busy swap service", () => {
+  it("is retried, and never reported as a missing route", async () => {
+    let n = 0;
+    const ctx = { fetch: async () => (++n < 3 ? new Response("slow down", { status: 429 }) : new Response(JSON.stringify({ outAmount: "5" }), { status: 200 })) } as any;
+    expect(await jup(ctx, "/quote", undefined, 1)).toEqual({ outAmount: "5" });
+    const down = { fetch: async () => new Response("no", { status: 429 }) } as any;
+    await expect(jup(down, "/quote", undefined, 1)).rejects.toThrow(/busy/);
   });
 });

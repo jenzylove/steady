@@ -5,7 +5,7 @@ import { createRevokeInstruction, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from
 import type { AdapterContext, Position } from "../engine/types.js";
 import type { FixSpec } from "../engine/advice/types.js";
 import { kaminoRepay, kaminoWithdraw } from "./kamino-sdk.js";
-import { marginfiRepay } from "./marginfi.js";
+import { jup, marginfiRepay } from "./marginfi.js";
 import { readPools } from "../engine/staking.js";
 import { SOL_MINT } from "../engine/adapters/lib.js";
 
@@ -82,7 +82,7 @@ export async function buildFix(ctx: AdapterContext, wallet: string, fix: FixSpec
     if (fix.action === "swap" && fix.mintIn && fix.mintOut) {
       const dec = await rpc<{ value: { decimals: number } }>(ctx, "getTokenSupply", [fix.mintIn]);
       const raw = Math.floor(fix.amount * 10 ** dec.value.decimals);
-      const quote = (await (await ctx.fetch(`${JUP}/quote?inputMint=${fix.mintIn}&outputMint=${fix.mintOut}&amount=${raw}&slippageBps=50`)).json()) as { outAmount?: string; otherAmountThreshold?: string };
+      const quote = await jup<{ outAmount?: string; otherAmountThreshold?: string }>(ctx, `/quote?inputMint=${fix.mintIn}&outputMint=${fix.mintOut}&amount=${raw}&slippageBps=50`);
       // Staking SOL: compare the swap with the pool's own on chain value before anyone signs.
       let summary: string | undefined;
       if (fix.mintIn === SOL_MINT) {
@@ -101,6 +101,7 @@ export async function buildFix(ctx: AdapterContext, wallet: string, fix: FixSpec
     return { fix, builder: "none", unsupported: `no builder yet for ${fix.action} on ${fix.protocol}` };
   } catch (e) {
     const msg = scrub(String(e));
+    if (/swap service is busy/.test(msg)) return { fix, builder: "error", unsupported: "the swap service is busy right now. Wait a minute and prepare it again." };
     if (/429|Too Many Requests|8100002/i.test(msg)) return { fix, builder: "error", unsupported: "Solana's data provider is busy right now. Wait a minute and prepare it again." };
     return { fix, builder: "error", unsupported: msg.slice(0, 200) };
   }

@@ -94,6 +94,16 @@ function pack(payer: PublicKey, blockhash: string, ixs: TransactionInstruction[]
 type JupIx = { programId: string; accounts: { pubkey: string; isSigner: boolean; isWritable: boolean }[]; data: string };
 const toIx = (i: JupIx) => new TransactionInstruction({ programId: new PublicKey(i.programId), keys: i.accounts.map((a) => ({ pubkey: new PublicKey(a.pubkey), isSigner: a.isSigner, isWritable: a.isWritable })), data: Buffer.from(i.data, "base64") });
 
+/** Jupiter's free API allows about one call a second. A busy answer is not "no route": wait and ask again. */
+export async function jup<T>(ctx: AdapterContext, path: string, init?: RequestInit, waitMs = 1500): Promise<T> {
+  for (let i = 0; ; i++) {
+    const res = await ctx.fetch(`${JUP}${path}`, init);
+    if (res.status !== 429 && res.status < 500) return (await res.json()) as T;
+    if (i === 4) throw new Error("the swap service is busy right now. Wait a minute and prepare it again.");
+    await new Promise((ok) => setTimeout(ok, waitMs * (i + 1)));
+  }
+}
+
 const MEMO_TEXT = "Steady guard. This rescue was signed by the owner and is sent only when the loan reaches the owner's line. steady.jdollar.site ";
 const memo = (n: number) => new TransactionInstruction({ programId: new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), keys: [], data: Buffer.from(MEMO_TEXT.repeat(Math.ceil(n / MEMO_TEXT.length)).slice(0, n), "utf8") });
 
@@ -156,10 +166,10 @@ export async function marginfiRepay(ctx: AdapterContext, wallet: string, account
 
   let tooBig = false;
   for (const [max, direct, shared] of [[40, false, true], [32, false, true], [28, false, true], [24, false, true], [20, false, true], [16, true, true], [20, false, false], [24, true, false]] as const) {
-    const q = (await (await ctx.fetch(`${JUP}/quote?inputMint=${coll.k.mint}&outputMint=${debtMint}&amount=${rawSell}&slippageBps=${slip}&maxAccounts=${max}${direct ? "&onlyDirectRoutes=true" : ""}${opts.dexes ? `&dexes=${encodeURIComponent(opts.dexes.join(","))}` : ""}`)).json()) as { outAmount?: string; otherAmountThreshold?: string };
+    const q = await jup<{ outAmount?: string; otherAmountThreshold?: string }>(ctx, `/quote?inputMint=${coll.k.mint}&outputMint=${debtMint}&amount=${rawSell}&slippageBps=${slip}&maxAccounts=${max}${direct ? "&onlyDirectRoutes=true" : ""}${opts.dexes ? `&dexes=${encodeURIComponent(opts.dexes.join(","))}` : ""}`);
     // The worst price the swap accepts must still cover the repay, or the whole transaction would fail when it is needed.
     if (!q.outAmount || (drop === 0 && BigInt(q.otherAmountThreshold ?? "0") < rawPay)) continue;
-    const s = (await (await ctx.fetch(`${JUP}/swap-instructions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quoteResponse: q, userPublicKey: wallet, wrapAndUnwrapSol: false, useSharedAccounts: shared }) })).json()) as { swapInstruction?: JupIx; addressLookupTableAddresses?: string[] };
+    const s = await jup<{ swapInstruction?: JupIx; addressLookupTableAddresses?: string[] }>(ctx, `/swap-instructions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quoteResponse: q, userPublicKey: wallet, wrapAndUnwrapSol: false, useSharedAccounts: shared }) });
     if (!s.swapInstruction) continue;
     const before = [...head, ...fees,
       createAssociatedTokenAccountIdempotentInstruction(owner, ata(coll.k.mint), owner, new PublicKey(coll.k.mint), program.get(coll.k.mint)!),

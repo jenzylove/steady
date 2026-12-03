@@ -10,6 +10,7 @@ import {
 import { fetchAllAddressLookupTable } from "@solana-program/address-lookup-table";
 import { KaminoMarket, KaminoAction, getCurrentLedgerInstant, getRepayWithCollIxs } from "@kamino-finance/klend-sdk";
 import { Decimal } from "decimal.js";
+import { jup } from "./marginfi.js";
 import type { AdapterContext, Position } from "../engine/types.js";
 
 const JUP = "https://lite-api.jup.ag/swap/v1";
@@ -159,7 +160,7 @@ function walletBalance(positions: Position[], mint: string): number {
 export const RESCUE_DEXES = ["Raydium", "Raydium CP", "Meteora", "Meteora DAMM v2", "Orca V1", "Orca V2", "Perps", "Saber", "Stableswap", "Sanctum", "Sanctum Infinity", "Phoenix", "OpenBook V2", "Manifest", "SolFi", "SolFi V2", "HumidiFi", "Obric V2", "ZeroFi", "TesseraV", "Woofi", "GoonFi V2"];
 
 async function jupQuote(ctx: AdapterContext, inputMint: string, outputMint: string, amount: string, maxAccounts: number, direct: boolean, slippageBps = 50, dexes?: string[]) {
-  const q = (await (await ctx.fetch(`${JUP}/quote?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amount}&slippageBps=${slippageBps}&maxAccounts=${maxAccounts}${direct ? "&onlyDirectRoutes=true" : ""}${dexes ? `&dexes=${encodeURIComponent(dexes.join(","))}` : ""}`)).json()) as { inAmount?: string; outAmount?: string; error?: string };
+  const q = await jup<{ inAmount?: string; outAmount?: string; error?: string }>(ctx, `/quote?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amount}&slippageBps=${slippageBps}&maxAccounts=${maxAccounts}${direct ? "&onlyDirectRoutes=true" : ""}${dexes ? `&dexes=${encodeURIComponent(dexes.join(","))}` : ""}`);
   if (!q.outAmount || !q.inAmount) throw new Error(`Jupiter quote failed: ${q.error ?? "no route"}`);
   return q as { inAmount: string; outAmount: string };
 }
