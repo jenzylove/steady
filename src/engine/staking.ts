@@ -14,7 +14,24 @@ export const STAKE_POOLS = [
   { symbol: "hSOL", project: "helius-staked-sol", mint: "he1iusmfkpAdwvxLNGV8Y1iSbj4rUy6yMhEA3fotn9A", pool: "3wK2g8ZdzAH8FJ7PKr2RcvGh7V9VYson5hrVsJM5Lmws" },
 ] as const;
 
-export const STAKING = { minStake: 0.2, keepForFees: 0.02, minValidators: 5, maxRoundTripPct: 0.5, maxGapPct: 1.5, minGainToMovePct: 0.5, tries: 3 } as const;
+/** P2P.org's main Solana validator. The vote account is published on https://p2p.org/networks/solana and names itself P2P.org on chain. */
+export const P2P_VALIDATOR = { name: "P2P.org", vote: "FKsC411dik9ktS6xPADxs4Fk2SCENvAiuccQHLAPndvk", page: "https://p2p.org/networks/solana" } as const;
+
+export interface ValidatorRate { feePct: number; stakeSol: number; paidPct: number; source: Source }
+/** What the validator's stakers earned last epoch, after its fee and before tips. Throws when it is offline or cannot be read. */
+export async function readValidator(ctx: AdapterContext, vote: string, ep: { epoch: number; days: number }): Promise<ValidatorRate> {
+  const { result, slot } = await rpc<{ current: { votePubkey: string; activatedStake: number; commission: number; inflationRewardsCommissionBps?: number; epochCredits: [number, number, number][] }[] }>(ctx, "getVoteAccounts", [{ votePubkey: vote }]);
+  const v = result.current.find((x) => x.votePubkey === vote);
+  if (!v || !(v.activatedStake > 0)) throw new Error("validator is offline or not found");
+  // Since the fee left the reward records, an epoch's credits are the rewards it earned in lamports (checked on Dec 2 2026: fee paid over credits matched the shown fee on 630 of 632 validators).
+  const c = v.epochCredits.find((x) => x[0] === ep.epoch - 1);
+  if (!c || c[1] <= c[2]) throw new Error("no finished epoch to read");
+  const fee = (v.inflationRewardsCommissionBps ?? v.commission * 100) / 10_000;
+  return { feePct: fee * 100, stakeSol: v.activatedStake / 1e9, paidPct: yearlyPct(((c[1] - c[2]) * (1 - fee)) / v.activatedStake, 1, ep.days), source: chainSource(ctx, `getVoteAccounts(${vote})`, slot) };
+}
+
+/** minDirect: Solana refuses to delegate less than 1 SOL to a validator (seen in simulation, Dec 3 2026); the rest covers the account deposit. */
+export const STAKING = { minStake: 0.2, minDirect: 1.01, keepForFees: 0.02, minValidators: 5, maxRoundTripPct: 0.5, maxGapPct: 1.5, minGainToMovePct: 0.5, tries: 3 } as const;
 const LLAMA_POOLS = "https://yields.llama.fi/pools";
 const JUP_QUOTE = "https://lite-api.jup.ag/swap/v1/quote";
 
@@ -51,7 +68,7 @@ export async function readEpoch(ctx: AdapterContext): Promise<{ epoch: number; d
 }
 
 export interface StakeRate { symbol: string; project: string; mint: string; pool: string; solPerToken: number; poolEpoch: number; chainPct: number; publicPct: number; validators: number; sources: Source[] }
-export interface StakeRates { rates: StakeRate[]; epochDays: number; gaps: string[] }
+export interface StakeRates { rates: StakeRate[]; epochDays: number; epoch: number; gaps: string[] }
 type PoolMeta = (typeof STAKE_POOLS)[number];
 
 export async function readPools(ctx: AdapterContext): Promise<{ pools: { meta: PoolMeta; state: PoolState; validators: number }[]; slot: number; gaps: string[] }> {
@@ -89,7 +106,7 @@ export async function stakeRates(ctx: AdapterContext): Promise<StakeRates> {
       sources: [chainSource(ctx, `getMultipleAccounts(stake pool ${meta.pool})`, read.slot), apiSource(ctx, "price_api", `${LLAMA_POOLS} pool ${pub.pool}`)],
     });
   }
-  return { rates, epochDays: ep.days, gaps };
+  return { rates, epochDays: ep.days, epoch: ep.epoch, gaps };
 }
 
 /** The rate Steady plans with: the lower of what the chain shows and what is published. */
@@ -146,7 +163,7 @@ export async function stakingOpportunities(r: AdapterResult, ctx: AdapterContext
   const held = r.positions.filter((p) => p.protocol === "lst" && STAKE_POOLS.some((s) => s.mint === p.mint));
   if (idle < STAKING.minStake && held.length === 0) return { findings: [], cost: 0, gaps: [] };
 
-  const { rates, gaps } = await stakeRates(ctx);
+  const { rates, gaps, epoch, epochDays } = await stakeRates(ctx);
   const ranked = rates.filter((x) => x.validators >= STAKING.minValidators).sort((a, b) => plannedPct(b) - plannedPct(a));
   const findings: Finding[] = [];
   let cost = 0;
@@ -174,6 +191,21 @@ export async function stakingOpportunities(r: AdapterResult, ctx: AdapterContext
       });
       break;
     }
+  }
+
+  // Second way: stake directly with P2P.org's validator. The SOL stays in the owner's own stake account, not in a token.
+  if (idle >= STAKING.minDirect) {
+    try {
+      const v = await readValidator(ctx, P2P_VALIDATOR.vote, { epoch, days: epochDays });
+      if (!(v.paidPct > 1 && v.paidPct < 15)) throw new Error("rate out of range");
+      findings.push({
+        id: `opportunity:idle_sol_p2p:${P2P_VALIDATOR.vote}`, kind: "opportunity", code: "idle_sol_p2p", severity: "info",
+        title: `Or stake it directly with P2P.org's validator: about ${v.paidPct.toFixed(2)}% a year before tips (about ${r4((idle * v.paidPct) / 100)} SOL)`,
+        numbers: { validatorPaidPct: r2(v.paidPct), validatorFeePct: r2(v.feePct), validatorStakeSol: Math.round(v.stakeSol).toLocaleString("en-US"), gettingOut: "About 2 days to unstake" },
+        sources: [...(native?.sources ?? []), v.source, apiSource(ctx, "protocol_api", P2P_VALIDATOR.page)], evidence: [],
+        fix: { action: "stake", protocol: "p2p.org", account: P2P_VALIDATOR.vote, mintIn: SOL_MINT, amount: idle, reason: `Stake ${idle} SOL with P2P.org's validator, keeping ${STAKING.keepForFees} SOL for fees. It stays in your own stake account and only you can unstake it` },
+      });
+    } catch { gaps.push("P2P.org: its validator could not be read right now, so it was left out"); }
   }
 
   const best = ranked[0];

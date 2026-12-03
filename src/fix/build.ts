@@ -1,12 +1,12 @@
 // Build the exact transaction for a fix and simulate it on mainnet before anyone signs. Never signs or sends.
 import { scrub } from "../engine/adapters/util.js";
-import { PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
+import { Authorized, Lockup, PublicKey, StakeProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { createRevokeInstruction, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import type { AdapterContext, Position } from "../engine/types.js";
 import type { FixSpec } from "../engine/advice/types.js";
 import { kaminoRepay, kaminoWithdraw } from "./kamino-sdk.js";
 import { jup, marginfiRepay } from "./marginfi.js";
-import { readPools } from "../engine/staking.js";
+import { P2P_VALIDATOR, readPools } from "../engine/staking.js";
 import { SOL_MINT } from "../engine/adapters/lib.js";
 
 const KTX = "https://api.kamino.finance/ktx/klend";
@@ -78,6 +78,22 @@ export async function buildFix(ctx: AdapterContext, wallet: string, fix: FixSpec
       const msg = new TransactionMessage({ payerKey: new PublicKey(wallet), recentBlockhash: value.blockhash, instructions: [ix] }).compileToV0Message();
       const tx = Buffer.from(new VersionedTransaction(msg).serialize()).toString("base64");
       return { fix, builder: "spl-token revoke", transaction: tx, simulation: await simulate(ctx, tx) };
+    }
+    if (fix.action === "stake") {
+      // Only the validator Steady itself recommends; the stake account belongs to the owner, who alone can unstake or withdraw.
+      if (fix.account !== P2P_VALIDATOR.vote || !(fix.amount > 0)) return { fix, builder: "stake", unsupported: "Steady only prepares direct staking with P2P.org's validator" };
+      const owner = new PublicKey(wallet), seed = `steady-${ctx.now().getTime().toString(36)}`;
+      const stakePubkey = await PublicKey.createWithSeed(owner, seed, StakeProgram.programId);
+      const rent = await rpc<number>(ctx, "getMinimumBalanceForRentExemption", [StakeProgram.space]);
+      const { value } = await rpc<{ value: { blockhash: string } }>(ctx, "getLatestBlockhash", [{ commitment: "confirmed" }]);
+      const lamports = Math.floor(fix.amount * 1e9);
+      const ixs = [
+        ...StakeProgram.createAccountWithSeed({ fromPubkey: owner, stakePubkey, basePubkey: owner, seed, authorized: new Authorized(owner, owner), lockup: new Lockup(0, 0, owner), lamports }).instructions,
+        ...StakeProgram.delegate({ stakePubkey, authorizedPubkey: owner, votePubkey: new PublicKey(fix.account) }).instructions,
+      ];
+      const tx = Buffer.from(new VersionedTransaction(new TransactionMessage({ payerKey: owner, recentBlockhash: value.blockhash, instructions: ixs }).compileToV0Message()).serialize()).toString("base64");
+      return { fix, builder: "solana stake program", transaction: tx, simulation: await simulate(ctx, tx),
+        summary: `${((lamports - rent) / 1e9).toFixed(4)} SOL starts earning with P2P.org's validator from the next epoch (an epoch is about a day). ${(rent / 1e9).toFixed(4)} SOL is Solana's deposit for the stake account and comes back when you close it. Unstake it in Phantom at any time; that takes about 2 days.` };
     }
     if (fix.action === "swap" && fix.mintIn && fix.mintOut) {
       const dec = await rpc<{ value: { decimals: number } }>(ctx, "getTokenSupply", [fix.mintIn]);

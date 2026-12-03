@@ -18,7 +18,7 @@ export interface Evidence {
   summary: string; // one line of what it said
 }
 
-export type FixAction = "repay" | "deposit" | "withdraw" | "revoke" | "swap" | "move";
+export type FixAction = "repay" | "deposit" | "withdraw" | "revoke" | "swap" | "move" | "stake";
 
 export interface FixSpec {
   action: FixAction;

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const quorum = vi.fn();
 vi.mock("../telegraph/client.js", () => ({ quorum: (...a: unknown[]) => quorum(...a), minersFor: async () => [{ id: "1" }, { id: "2" }, { id: "3" }] }));
 
-import { decodeStakePool, plannedPct, stakeAnswers, STAKE_POOLS, stakingOpportunities, yearlyPct } from "./staking.js";
+import { decodeStakePool, P2P_VALIDATOR, plannedPct, stakeAnswers, STAKE_POOLS, stakingOpportunities, yearlyPct } from "./staking.js";
 import { readPortfolio } from "./portfolio.js";
 import { buildStakingRate } from "../ledger/make.js";
 import { judge, readOutcome } from "../ledger/settle.js";
@@ -16,7 +16,7 @@ const fx = JSON.parse(readFileSync(new URL("./__fixtures__/stake-pools.json", im
 const buf = (s: string) => Buffer.from(s, "base64");
 
 const APY: Record<string, number> = { JitoSOL: 4.74, JupSOL: 5.11, BNSOL: 4.84, bSOL: 4.84, dSOL: 4.99, hSOL: 5.0 };
-function ctx(over: { apy?: Record<string, number>; tripPct?: number } = {}) {
+function ctx(over: { apy?: Record<string, number>; tripPct?: number; p2pOffline?: boolean } = {}) {
   const apy = { ...APY, ...over.apy };
   const SLOT = fx.epoch * 432_000 + 1000;
   return {
@@ -31,6 +31,8 @@ function ctx(over: { apy?: Record<string, number>; tripPct?: number } = {}) {
         return json({ outAmount: String(Math.floor(q.get("inputMint") === SOL_MINT ? amount : amount * (1 - (over.tripPct ?? 0.01) / 100))) });
       }
       const { method, params } = JSON.parse(init!.body!) as { method: string; params: any[] };
+      // Real numbers of P2P.org's validator from Dec 3 2026, with the credits of one epoch at 5.1% a year before its 7% fee.
+      if (method === "getVoteAccounts") return json({ result: { current: over.p2pOffline ? [] : [{ votePubkey: params[0].votePubkey, activatedStake: 4_871_659e9, commission: 7, epochCredits: [[fx.epoch - 1, 711e9 + 5, 5]] }], delinquent: [] } });
       if (method === "getEpochInfo") return json({ result: { epoch: fx.epoch, absoluteSlot: SLOT, slotIndex: 1000, slotsInEpoch: 432_000 } });
       if (method === "getBlockTime") return json({ result: 1_790_000_000 + (params[0] - SLOT) * (1.0717 * 86_400 / 432_000) });
       if (method === "getMultipleAccounts") return json({ result: { context: { slot: SLOT }, value: (params[0] as string[]).map((k) => { const d = fx.pools[k] ?? fx.lists[k]; return d ? { data: [d, "base64"], owner: "x", lamports: 1, executable: false } : null; }) } });
@@ -67,7 +69,7 @@ describe("idle SOL", () => {
   it("recommends the best paying pool that is spread out, and keeps SOL for fees", async () => {
     quorum.mockResolvedValue(agreed);
     const o = await stakingOpportunities(port(sol(10)), ctx(), { telegraph: true });
-    expect(o.findings).toHaveLength(1);
+    expect(o.findings.map((x) => x.code)).toEqual(["idle_sol", "idle_sol_p2p"]);
     const f = o.findings[0]!;
     expect(f.numbers.stakeInto).toBe("JupSOL");
     expect(f.fix).toMatchObject({ action: "swap", mintIn: SOL_MINT, amount: 9.98 });
@@ -81,7 +83,7 @@ describe("idle SOL", () => {
   it("gives no sign button when no Telegraph miner confirms a rate", async () => {
     quorum.mockResolvedValue(refused);
     const o = await stakingOpportunities(port(sol(10)), ctx(), { telegraph: true });
-    expect(o.findings).toEqual([]);
+    expect(o.findings.filter((f) => f.code === "idle_sol")).toEqual([]);
     expect(o.gaps.join(" ")).toMatch(/no Telegraph miner confirmed/);
   });
   it("checks each miner answer against what the pool paid on chain", async () => {
@@ -100,7 +102,7 @@ describe("idle SOL", () => {
   });
   it("skips pools that cost too much to leave", async () => {
     quorum.mockResolvedValue(agreed);
-    expect((await stakingOpportunities(port(sol(10)), ctx({ tripPct: 2 }), { telegraph: true })).findings).toEqual([]);
+    expect((await stakingOpportunities(port(sol(10)), ctx({ tripPct: 2 }), { telegraph: true })).findings.filter((f) => f.code === "idle_sol")).toEqual([]);
   });
   it("leaves out a pool whose published rate disagrees with the chain", async () => {
     quorum.mockResolvedValue(agreed);
@@ -117,6 +119,28 @@ describe("idle SOL", () => {
     const c = ctx();
     expect((await stakingOpportunities(port(sol(10)), c, { telegraph: true })).cost).toBe(0.03);
     expect((await stakingOpportunities(port(sol(10)), c, { telegraph: true })).cost).toBe(0);
+  });
+});
+
+describe("staking directly with P2P.org", () => {
+  it("shows what its validator paid after the fee, and stakes only with that validator", async () => {
+    quorum.mockResolvedValue(agreed);
+    const f = (await stakingOpportunities(port(sol(10)), ctx(), { telegraph: true })).findings.find((x) => x.code === "idle_sol_p2p")!;
+    expect(f.numbers.validatorFeePct).toBe(7);
+    expect(Number(f.numbers.validatorPaidPct)).toBeCloseTo(yearlyPct((711 * 0.93) / 4_871_659, 1, 1.0717), 1);
+    expect(f.fix).toMatchObject({ action: "stake", account: P2P_VALIDATOR.vote });
+    const b = await buildFix(ctx(), "w", { ...f.fix!, account: STAKE_POOLS[0].pool }, []);
+    expect(b.transaction).toBeUndefined();
+  });
+  it("is not offered below Solana's 1 SOL minimum", async () => {
+    quorum.mockResolvedValue(agreed);
+    expect((await stakingOpportunities(port(sol(0.9)), ctx(), { telegraph: true })).findings.map((f) => f.code)).toEqual(["idle_sol"]);
+  });
+  it("is left out when the validator is offline", async () => {
+    quorum.mockResolvedValue(agreed);
+    const o = await stakingOpportunities(port(sol(10)), ctx({ p2pOffline: true }), { telegraph: true });
+    expect(o.findings.some((x) => x.code === "idle_sol_p2p")).toBe(false);
+    expect(o.gaps.join(" ")).toMatch(/P2P.org: its validator could not be read/);
   });
 });
 

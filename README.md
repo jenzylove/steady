@@ -16,7 +16,7 @@ Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the
 <p align="center">
 <img alt="Telegraph Season II" src="https://img.shields.io/badge/Telegraph-Season%20II-c6f432">
 <img alt="Solana mainnet reads" src="https://img.shields.io/badge/Solana-mainnet%20reads-14F195">
-<img alt="tests" src="https://img.shields.io/badge/tests-169%20passing-informational">
+<img alt="tests" src="https://img.shields.io/badge/tests-172%20passing-informational">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-lightgrey">
 </p>
 
@@ -59,7 +59,7 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 3. **Builds the fix.** For the sample loan, Steady uses Kamino's SDK to flash borrow, repay the USDT, withdraw JLP and swap it back in one transaction, so no spare tokens are needed. It runs on mainnet first without sending, then Phantom asks you to approve.
 4. **Checks before you sign.** Paste or build a transaction and Steady simulates it against your real accounts. It blocks any change of owner or authority over your wallet, token or stake accounts, flags large outflows to addresses that are not in your history, and screens recipients.
 5. **Signs every recommendation.** Each result is an EIP-191 signed memo over the exact numbers, sources and Telegraph receipts. `POST /verify` recomputes it. A fix memo is only signed when the fix came from Steady's own signed advice for that wallet.
-6. **Puts idle SOL to work.** Steady reads six Solana staking pools from their own accounts and works out what each really paid in its last epoch. It plans with the lower of that and the published rate, measures the cost of getting in and out at your size, and only recommends pools that use at least five validators. A Telegraph rate miner has to confirm the rate, or there is no sign button. If your staking token is already good enough, Steady says stay put. Solana only; natively staked SOL is shown but not compared, because validator tips are not in the numbers Steady can read.
+6. **Puts idle SOL to work.** Steady reads six Solana staking pools from their own accounts and works out what each really paid in its last epoch. It plans with the lower of that and the published rate, measures the cost of getting in and out at your size, and only recommends pools that use at least five validators. A Telegraph rate miner has to confirm the rate, or there is no sign button. If your staking token is already good enough, Steady says stay put. Above 1 SOL it also offers a direct stake with **P2P.org's own Solana validator**, with what it paid last epoch after its fee, read from the chain ([use case #46, line by line](docs/use-case-46.md)). Solana only; natively staked SOL is shown but not compared, because validator tips are not in the numbers Steady can read.
 7. **Keeps watching.** The Telegram bot sweeps watched wallets every 15 minutes and sends the alert with the fix ready.
 
 ## Telegraph integration
@@ -118,7 +118,7 @@ Requires Node 22+, a Helius key, and an EVM key holding a little Base Sepolia te
 git clone https://github.com/jenzylove/steady && cd steady
 npm install          # on Windows add --force (one optional dependency is Linux only)
 cp .env.example .env # fill HELIUS_API_KEY, TELEGRAPH_PAYER_KEY, MEMO_SIGNER_KEY
-npm test             # 169 tests, live tests skipped
+npm test             # 172 tests, live tests skipped
 npm run api          # http://localhost:8788
 ```
 
