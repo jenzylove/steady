@@ -23,7 +23,8 @@
 .finding { display: grid; grid-template-columns: 170px 1fr; gap: 28px; padding: 36px 0; border-top: 1px solid var(--line); animation: lineIn .7s cubic-bezier(.2,.8,.2,1) both; }
 .findings .finding:last-child { border-bottom: 1px solid var(--line); }
 @media (max-width: 760px) { .finding { grid-template-columns: 1fr; gap: 12px; } }
-.f-title { font-size: clamp(21px, 2.3vw, 28px); font-weight: 600; line-height: 1.25; max-width: 760px; }
+.f-main, .f-side { min-width: 0; }
+.f-title { overflow-wrap: anywhere; font-size: clamp(21px, 2.3vw, 28px); font-weight: 600; line-height: 1.25; max-width: 760px; }
 .drawer-body { margin-top: 16px; padding: 18px 0 4px 20px; border-left: 1px solid var(--line2); }
 
 .fix { margin-top: 26px; padding: 22px 0 4px; border-top: 1px dashed var(--line2); }

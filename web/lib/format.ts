@@ -55,7 +55,7 @@ const LABELS: Record<string, string> = {
 export const label = (k: string) => LABELS[k] ?? sentence(k.replace(/([A-Z])/g, " $1").toLowerCase());
 
 export function value(k: string, v: number | string): string {
-  if (typeof v === "string") return v;
+  if (typeof v === "string") return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v) ? short(v, 6, 6) : v;
   if (/usd$/i.test(k)) return usd(v);
   if (/pct$/i.test(k) || k === "apy") return `${v}%`;
   if (/price/i.test(k)) return `$${v}`;

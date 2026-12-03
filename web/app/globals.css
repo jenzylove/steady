@@ -176,7 +176,7 @@ details.drawer > summary:hover { color: var(--ink); }
 .kv > div { padding: 10px 22px 10px 0; margin-right: 22px; border-right: 1px solid var(--line); }
 .kv > div:last-child { border-right: 0; }
 .kv dt { font-size: 12px; color: var(--mute); }
-.kv dd { font-family: var(--font-mono), monospace; font-size: 16px; color: var(--ink); }
+.kv dd { font-family: var(--font-mono), monospace; font-size: 16px; color: var(--ink); overflow-wrap: anywhere; }
 
 .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 table.plain { width: 100%; border-collapse: collapse; font-size: 14px; }

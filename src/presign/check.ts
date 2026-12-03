@@ -83,6 +83,8 @@ async function rpc<T>(ctx: AdapterContext, method: string, params: unknown[]): P
   return j.result as T;
 }
 
+const sh = (k: string) => `${k.slice(0, 4)}…${k.slice(-4)}`;
+
 /** Simulate with the signer's token accounts returned, so balance changes can be computed. */
 export async function presign(ctx: AdapterContext, txBase64: string, signer: string, opts: { telegraph?: boolean; history?: string[] } = {}): Promise<PresignResult> {
   const tx = VersionedTransaction.deserialize(Buffer.from(txBase64, "base64"));
@@ -131,8 +133,8 @@ export async function presign(ctx: AdapterContext, txBase64: string, signer: str
     const d = Number(info.tokenAmount?.uiAmount ?? 0) - preAmt;
     if (Math.abs(d) > 1e-12) signerChanges.push({ mint: pre.mint, delta: d });
     if (d < 0 && preAmt > 0 && -d >= preAmt * 0.5) bigOut.push(`${Math.round((-d / preAmt) * 100)}% of one token balance (${pre.mint.slice(0, 4)}…)`);
-    if (info.owner && info.owner !== signer) ownerChanges.push(`${a.pubkey} owner becomes ${info.owner}`);
-    if (info.delegate && info.delegate !== pre.delegate) ownerChanges.push(`${a.pubkey} gives ${info.delegate} the right to move ${info.delegatedAmount?.uiAmountString ?? "tokens"}`);
+    if (info.owner && info.owner !== signer) ownerChanges.push(`your token account ${sh(a.pubkey)} would belong to ${sh(info.owner)}`);
+    if (info.delegate && info.delegate !== pre.delegate) ownerChanges.push(`${sh(info.delegate)} could move up to ${Number(info.delegatedAmount?.uiAmountString ?? 0).toLocaleString("en-US")} of the tokens (${sh(pre.mint)}) in your account ${sh(a.pubkey)}`);
   });
 
   // Recipients: non program, non signer keys that are writable.

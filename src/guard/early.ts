@@ -1,9 +1,9 @@
-// Early fire: when a guarded loan is near its line, Steady buys the market price of each leg from independent
-// Telegraph price miners (CRYPTO_PRICE_USD, three miners, all three must agree within 1%) and recomputes health at those
+// Early fire: when a guarded loan is near its line, Steady buys the market price of each leg from three
+// different Telegraph price miners on three different servers (CRYPTO_PRICE_USD, all three must agree within 1%) and recomputes health at those
 // prices. If the market already puts the loan at the line, the guard fires now instead of waiting for the oracle and
 // the next check. Every decision keeps the miners' signal hashes, so anyone can see which answers moved it.
 import type { LoanAccount, LoanLeg } from "../engine/types.js";
-import { quorum, type QuorumResult } from "../telegraph/client.js";
+import { minersFor, onePerHost, quorum, type QuorumResult } from "../telegraph/client.js";
 
 /** Symbols the price miners quote directly, and the base each leg is priced from. */
 const BASE: Record<string, string> = {
@@ -16,13 +16,18 @@ const LST = new Set(["JITOSOL", "MSOL", "JUPSOL", "BSOL", "INF", "BBSOL", "HSOL"
 export const NEAR_LINE = 1.08; // ask only when health is within 8% of the line
 export const ASK_EVERY_MS = 2 * 60_000;
 
-export interface PriceCheck { symbol: string; oracle: number; market?: number | undefined; agreed: boolean; signals: string[]; costUsd: number }
+export interface PriceCheck { symbol: string; oracle: number; market?: number | undefined; agreed: boolean; signals: string[]; miners?: string[] | undefined; costUsd: number }
 export interface EarlyDecision { projected: number; fire: boolean; checks: PriceCheck[]; reason?: string | undefined; costUsd: number }
 
 export type PriceAsk = (symbol: string) => Promise<QuorumResult<number>>;
 
-export const askPrice: PriceAsk = (symbol) =>
+/** Names of the miners whose answers counted. */
+export const usedMiners = (q: QuorumResult<number> | undefined): string[] => (q?.answers ?? []).filter((a) => a.used).map((a) => a.minerName ?? `miner ${a.minerId}`);
+
+export const askPrice: PriceAsk = async (symbol) =>
   quorum<number>({
+    // Never the routed miner here: it can be the same one as a pinned miner, and one miner answering twice is not two opinions.
+    separate: onePerHost(await minersFor("CRYPTO_PRICE_USD", 40)),
     intent: "CRYPTO_PRICE_USD",
     params: { symbol },
     extract: (r) => { const v = (r as { price_usd?: unknown }).price_usd; return typeof v === "number" ? v : typeof v === "string" ? Number(v) : undefined; },
@@ -48,10 +53,10 @@ export async function projectHealth(loan: LoanAccount, ask: PriceAsk = askPrice,
     const b = baseOf(l.symbol); const o = oraclePrice(l);
     const q = b ? market.get(b) : undefined;
     const signals = (q?.answers ?? []).filter((a) => a.used && a.signalHash).map((a) => a.signalHash!);
-    if (!b || !q || !q.agreed || q.value === undefined) { checks.push({ symbol: l.symbol, oracle: o, agreed: false, signals, costUsd: q?.costUsd ?? 0 }); return l.usd; }
+    if (!b || !q || !q.agreed || q.value === undefined) { checks.push({ symbol: l.symbol, oracle: o, agreed: false, signals, miners: usedMiners(q), costUsd: q?.costUsd ?? 0 }); return l.usd; }
     let m = q.value;
     if (LST.has(l.symbol.toUpperCase())) { if (!solO) { checks.push({ symbol: l.symbol, oracle: o, agreed: false, signals, costUsd: 0 }); return l.usd; } m = q.value * (o / solO); }
-    checks.push({ symbol: l.symbol, oracle: o, market: m, agreed: true, signals, costUsd: q.costUsd });
+    checks.push({ symbol: l.symbol, oracle: o, market: m, agreed: true, signals, miners: usedMiners(q), costUsd: q.costUsd });
     return l.amount * m;
   };
   const coll = loan.collaterals.reduce((s, l) => s + reprice(l) * l.factor, 0);
@@ -69,6 +74,6 @@ export async function decideEarly(loan: LoanAccount, health: number, line: numbe
   const detail = moved.map((c) => `${c.symbol} ${c.market!.toPrecision(5)} on the market vs ${c.oracle.toPrecision(5)} on the oracle`).join("; ");
   return {
     ...p, fire,
-    reason: fire ? `Independent Telegraph price miners agree the market already puts health at ${p.projected.toFixed(3)}, at or below the line ${line} (${detail}). Signals ${p.checks.flatMap((c) => c.signals).map((s) => s.slice(0, 10)).join(", ")}.` : undefined,
+    reason: fire ? `Three different Telegraph price miners agree the market already puts health at ${p.projected.toFixed(3)}, at or below the line ${line} (${detail}). Signals ${p.checks.flatMap((c) => c.signals).map((s) => s.slice(0, 10)).join(", ")}.` : undefined,
   };
 }

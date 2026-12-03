@@ -18,7 +18,7 @@ function Tilted({ text, start = 0 }: { text: string; start?: number }) {
 }
 
 const FAQ = [
-  { q: "Does Steady hold my keys or my money?", a: "No. Steady only reads public chain data. When it prepares a fix, the transaction goes to Phantom and nothing happens unless you approve it there." },
+  { q: "Does Steady hold my keys or my money?", a: "No. Steady only reads public chain data. When it prepares a fix, the transaction goes to Phantom and nothing happens unless you sign it there. If you arm a guard, you sign its one transaction in advance and can cancel it at any time." },
   { q: "Do I need to connect a wallet to look?", a: "No. Paste any address and Steady reads it. You connect Phantom only when you want to sign a fix for your own wallet." },
   { q: "What is Telegraph, and why ask miners at all?", a: "Telegraph is a network where independent miners sell answers to questions, each with a receipt. Steady reads balances, loans and pools from the chain itself. It pays miners for what the chain cannot know, like protocol news and sanctions lists. For a lending rate it asks several miners and drops any answer far from the public rate, so a single wrong answer cannot steer you." },
   { q: "What happens when a miner is wrong?", a: "The answer is struck out and kept as evidence with the reason. In our own paid tests one miner said marginfi pays 330% on USDC, and one said $3.5M for an Orca pool that holds about $18M. Neither would have moved a cent." },
@@ -63,7 +63,7 @@ export default function Home() {
             </Reveal>
             <Reveal className="trio-i" delay={120}>
               <span className="kicker">Steady watches</span>
-              <p className="ink2" style={{ marginTop: 10 }}>Steady checks the loan every 45 seconds. When it gets close, it asks independent Telegraph price miners what the market says.</p>
+              <p className="ink2" style={{ marginTop: 10 }}>Steady checks the loan every 45 seconds. When it gets close, it asks three different Telegraph price miners what the market says.</p>
             </Reveal>
             <Reveal className="trio-i" delay={240}>
               <span className="kicker">Only your rescue</span>
@@ -145,7 +145,7 @@ export default function Home() {
           </Reveal>
           <Reveal className="split">
             <div>
-              <p className="ink2 big">Steady also sells one answer to every app on Telegraph: how much money sits in a Solana pool right now, read from the pool&apos;s own vaults on Orca, Raydium and Meteora. No third party index in between.</p>
+              <p className="ink2 big">Steady also sells one answer to every app on Telegraph: how much money sits in a Solana pool right now, read from the pool&apos;s own vaults on Orca, Raydium, Meteora, Byreal, BisonFi, Scorch and Manifest. No third party index in between.</p>
               <p className="mute" style={{ marginTop: 18, fontSize: 15 }}>Registration 6203, Telegraph miner id 7420317, serving pool liquidity checks.</p>
               <Link href="/miner" className="btn btn-ghost" style={{ textDecoration: "none", marginTop: 26 }}><span className="bub" /> See the live board</Link>
             </div>

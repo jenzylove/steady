@@ -198,7 +198,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
             <span className="kicker">Telegraph price miners, {ago(e.at, now)}</span>
             {agreed.map((c) => (
               <p key={c.symbol} style={{ fontSize: 15, marginTop: 6 }}>
-                {c.symbol} ${c.market!.toFixed(2)} on the market vs ${c.oracle.toFixed(2)} on the oracle
+                {c.symbol} ${c.market!.toFixed(2)} on the market vs ${c.oracle.toFixed(2)} on the oracle{(c as { miners?: string[] }).miners?.length ? `, from ${(c as { miners?: string[] }).miners!.join(", ")}` : ""}
                 {c.signals.length > 0 && <span className="mono mute" style={{ fontSize: 12 }}> {c.signals.slice(0, 3).map((s) => short(s, 6, 4)).join(" ")}</span>}
               </p>
             ))}

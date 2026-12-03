@@ -75,7 +75,7 @@ async function marketLuts(ctx: AdapterContext, reserves: string[]): Promise<Addr
       jrpc<{ transaction?: { message?: { addressTableLookups?: { accountKey: string }[] } } } | null>(ctx, "getTransaction", [s.signature, { maxSupportedTransactionVersion: 0, encoding: "json" }]).catch(() => null)));
     for (const t of txs) for (const l of t?.transaction?.message?.addressTableLookups ?? []) count.set(l.accountKey, (count.get(l.accountKey) ?? 0) + 1);
   }
-  const luts = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => address(k));
+  const luts = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([k]) => address(k));
   lutCache.set(key, { at: Date.now(), luts });
   return luts;
 }
@@ -115,20 +115,34 @@ export function shiftFlashRepay(ixs: Instruction[], by: number): Instruction[] {
 
 async function compile(ctx: AdapterContext, wallet: string, ixs: Instruction[], luts: Address[], extra: { address: Address; data: { addresses: Address[] } }[] = [], nonce?: NonceLifetime): Promise<string> {
   const rpc = rpcFor(ctx);
-  const tables = luts.length ? await fetchAllAddressLookupTable(rpc as never, luts) : [];
+  // A Guard rescue keeps its original packing (Phantom signs it and Steady checks every byte); it is only squeezed when it would not fit.
+  const use = nonce ? luts.slice(0, 6) : luts;
+  const tables = use.length ? await fetchAllAddressLookupTable(rpc as never, use) : [];
   const map: Record<string, Address[]> = {};
   for (const t of [...tables, ...extra]) map[t.address] = t.data.addresses as Address[];
   const base = pipe(createTransactionMessage({ version: 0 }), (m) => setTransactionMessageFeePayer(address(wallet), m));
   const timed = nonce
     ? setTransactionMessageLifetimeUsingDurableNonce({ nonce: nonce.value as never, nonceAccountAddress: address(nonce.account), nonceAuthorityAddress: address(nonce.authority) }, base)
     : setTransactionMessageLifetimeUsingBlockhash((await rpc.getLatestBlockhash().send()).value, base);
-  const msg = pipe(
-    timed as typeof base,
-    (m) => appendTransactionMessageInstructions(nonce ? withPriorityFee(shiftFlashRepay(ixs, 1)) : ixs, m),
-    (m) => compressTransactionMessageUsingAddressLookupTables(m, map as never),
-  );
-  const b64 = getBase64EncodedWireTransaction(compileTransaction(msg));
-  const size = Buffer.from(b64, "base64").length;
+  const full = appendTransactionMessageInstructions(nonce ? withPriorityFee(shiftFlashRepay(ixs, 1)) : ixs, timed as typeof base);
+  const pack = (tables: Record<string, Address[]>) => {
+    try {
+      const b = getBase64EncodedWireTransaction(compileTransaction(compressTransactionMessageUsingAddressLookupTables(full, tables as never)));
+      return { b64: b as string, size: Buffer.from(b, "base64").length };
+    } catch { return { b64: "", size: Infinity }; }
+  };
+  // A lookup table costs 34 bytes, so one that only holds an address or two makes the transaction bigger. Drop those while it helps.
+  let best = pack(map);
+  for (let shrunk = !nonce || best.size > MAX_TX; shrunk;) {
+    shrunk = false;
+    for (const t of Object.keys(map)) {
+      const { [t]: _drop, ...rest } = map;
+      const p = pack(rest);
+      if (p.size < best.size) { best = p; delete map[t]; shrunk = true; }
+    }
+  }
+  if (!Number.isFinite(best.size)) throw new Error("the transaction could not be packed (byte limit)");
+  const { b64, size } = best;
   if (size > MAX_TX) throw new Error(`transaction is ${size} bytes, over Solana's ${MAX_TX} byte limit`);
   return b64;
 }
@@ -181,7 +195,7 @@ export async function kaminoRepay(ctx: AdapterContext, wallet: string, obligatio
   const coll = legs.filter((p) => p.kind === "lend").sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0))[0];
   if (!coll) return { route: "repay-with-collateral", unsupported: `wallet holds ${walletBalance(positions, debtMint)} ${symbol} and the loan has no collateral to sell` };
   // Shorter Jupiter routes on each retry until the whole transaction fits in one Solana transaction.
-  let cap = (klend: Address[]) => Math.max(20, 60 - klend.length), direct = false;
+  let cap = (klend: Address[]) => Math.max(20, 60 - klend.length), direct = false, shared = true;
   const quote = async (inputs: { inputAmountLamports: Decimal; inputMint: Address; outputMint: Address }, klend: Address[]) =>
     jupQuote(ctx, inputs.inputMint, inputs.outputMint, inputs.inputAmountLamports.floor().toString(), cap(klend), direct, slipBps, opts.nonce || drop > 0 ? RESCUE_DEXES : undefined);
   // priceAInB is whole token B per whole token A, so scale the raw Jupiter amounts by each mint's decimals.
@@ -199,15 +213,15 @@ export async function kaminoRepay(ctx: AdapterContext, wallet: string, obligatio
   };
   const swapper = async (inputs: { inputAmountLamports: Decimal; inputMint: Address; outputMint: Address }, klend: Address[]) => {
     const q = await quote(inputs, klend);
-    const r = (await (await ctx.fetch(`${JUP}/swap-instructions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quoteResponse: q, userPublicKey: wallet, wrapAndUnwrapSol: false, useSharedAccounts: true }) })).json()) as { swapInstruction?: JupIx; setupInstructions?: JupIx[]; addressLookupTableAddresses?: string[]; error?: string };
+    const r = (await (await ctx.fetch(`${JUP}/swap-instructions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quoteResponse: q, userPublicKey: wallet, wrapAndUnwrapSol: false, useSharedAccounts: shared }) })).json()) as { swapInstruction?: JupIx; setupInstructions?: JupIx[]; addressLookupTableAddresses?: string[]; error?: string };
     if (!r.swapInstruction) throw new Error(`Jupiter swap failed: ${r.error ?? "no instruction"}`);
     const tables = await fetchAllAddressLookupTable(rpc as never, (r.addressLookupTableAddresses ?? []).map((a) => address(a)));
     return [{ preActionIxs: (r.setupInstructions ?? []).map(toIx), swapIxs: [toIx(r.swapInstruction)], lookupTables: tables, quote: { priceAInB: price(q, inputs.inputMint, inputs.outputMint), quoteResponse: q } }];
   };
-  const tries: [(k: Address[]) => number, boolean][] = [[(k) => Math.max(20, 60 - k.length), false], [() => 40, false], [() => 32, false], [() => 28, false], [() => 24, false], [() => 20, false], [() => 16, false], [() => 16, true], [() => 12, false], [() => 10, true]];
-  let built: { tx: string; sell: string } | undefined, lastErr = "no swap route from collateral to debt";
-  for (const [c, d] of tries) {
-    cap = c; direct = d;
+  const tries: [(k: Address[]) => number, boolean, boolean?][] = [[(k) => Math.max(20, 60 - k.length), false], [() => 40, false], [() => 32, false], [() => 28, false], [() => 24, false], [() => 20, false], [() => 16, false], [() => 16, true], [() => 16, false, false], [() => 24, true, false], [() => 12, false], [() => 10, true]];
+  let built: { tx: string; sell: string } | undefined, tooBig = false, lastErr = "no swap route from collateral to debt";
+  for (const [c, d, sh] of tries) {
+    cap = c; direct = d; shared = sh ?? true;
     try {
       const res = await getRepayWithCollIxs({
         repayAmount: new Decimal(amount), isClosingPosition: false, collReserveAddress: address(coll.extra!.reserve as string), debtReserveAddress: reserve.address,
@@ -219,9 +233,15 @@ export async function kaminoRepay(ctx: AdapterContext, wallet: string, obligatio
       const sell = best.swapInputs.inputAmountLamports.div(new Decimal(10).pow(collReserve?.stats.decimals ?? 6)).toDecimalPlaces(4).toString();
       built = { tx: await compile(ctx, wallet, best.ixs, luts, best.lookupTables, opts.nonce), sell };
       break;
-    } catch (e) { lastErr = String((e as Error).message ?? e).slice(0, 200); if (process.env.RESCUE_DEBUG) console.log("try", cap([]), direct, lastErr.slice(0, 80)); if (!/byte limit|no route|Jupiter/.test(lastErr)) break; }
+    } catch (e) { lastErr = String((e as Error).message ?? e).slice(0, 200); if (process.env.RESCUE_DEBUG) console.log("try", cap([]), direct, lastErr.slice(0, 80)); if (/byte limit/.test(lastErr)) tooBig = true; if (!/byte limit|no route|Jupiter/.test(lastErr)) break; }
   }
-  if (!built) return { route: "repay-with-collateral", unsupported: lastErr };
+  // Say what stopped it in plain words; the details go to the log.
+  if (!built) {
+    console.error("repay not built:", lastErr);
+    return { route: "repay-with-collateral", unsupported: /byte limit|no route|no swap route|Jupiter/i.test(lastErr)
+      ? tooBig ? "the swap routes available right now do not fit in one Solana transaction. Try again in a few minutes." : `there is no swap from ${coll.symbol} to ${symbol} right now. Try again in a few minutes.`
+      : "Kamino could not prepare this repay right now. Try again in a few minutes." };
+  }
   const { tx, sell } = built;
   return {
     route: "repay-with-collateral",

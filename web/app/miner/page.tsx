@@ -128,7 +128,7 @@ export default function MinerPage() {
             <h2 className="display" style={{ fontSize: "clamp(30px, 3.6vw, 48px)", marginBottom: 16 }}>How it answers</h2>
             <ol className="how">
               <li><span className="mono mute">01</span> <span>Telegraph routes a <span className="mono" style={{ fontSize: 13, padding: 0 }}>LIQUIDITY_DEPTH_VERIFY_GENERAL</span> question to it and the app pays per answer.</span></li>
-              <li><span className="mono mute">02</span> <span>It finds the pool&apos;s two vault token accounts on Orca, Raydium or Meteora and reads both at one slot.</span></li>
+              <li><span className="mono mute">02</span> <span>It finds the pool&apos;s two vault token accounts on Orca, Raydium, Meteora, Byreal, BisonFi, Scorch or Manifest and reads both at one slot.</span></li>
               <li><span className="mono mute">03</span> <span>It prices each side in dollars and returns the total, both reserves, the prices and the slot.</span></li>
               <li><span className="mono mute">04</span> <span>Unknown pool, other chain, or a token with no price: it says no, with the reason.</span></li>
             </ol>

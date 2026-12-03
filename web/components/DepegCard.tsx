@@ -8,7 +8,7 @@ import { short } from "@/lib/format";
 import { usePhantom } from "./Nav";
 import { plain } from "./GuardCard";
 
-type Check = { at: string; free?: number; market?: number; agreed: boolean; signals: string[]; costUsd: number; fire: boolean };
+type Check = { at: string; free?: number; market?: number; agreed: boolean; signals: string[]; miners?: string[]; costUsd: number; fire: boolean };
 type Ev = { at: string; kind: string; note: string; signature?: string };
 type Depeg = { symbol: string; amount: number; outSymbol: string; line: number; floor: number; summary: string; status: string; lastCheck?: Check; firedSignature?: string; events: Ev[] };
 type State = { guards: Depeg[]; nonceAccount: string; balances: Record<string, number> };
@@ -100,7 +100,8 @@ export default function DepegCard({ wallet }: { wallet: string }) {
           <div className="g-sub">
             <span className="kicker">Telegraph price miners</span>
             <p style={{ fontSize: 15, marginTop: 6 }}>
-              {c.agreed && c.market !== undefined ? `Three miners agree ${live.symbol} is $${c.market.toFixed(4)}${c.fire ? ", at or below your line, so the swap went out." : ", above your line, so nothing was sent."}` : "The miners did not agree on a price, so nothing was sent."}
+              {c.agreed && c.market !== undefined ? `${c.miners ? c.miners.join(", ") : "The miners"} ${c.miners ? "agree" : "agreed"} ${live.symbol} is $${c.market.toFixed(4)}${c.fire ? ", at or below your line, so the swap went out." : ", above your line, so nothing was sent."}` : "The miners did not agree on a price, so nothing was sent."}
+              {!c.miners && c.signals.length > 0 && <span className="mute"> On this check, made before Dec 3 2026, one miner could answer twice. Steady now needs three different miners on three different servers.</span>}
               {c.signals.length > 0 && <span className="mono mute" style={{ fontSize: 12 }}> {c.signals.slice(0, 3).map((s) => short(s, 6, 4)).join(" ")}</span>}
             </p>
           </div>
@@ -115,7 +116,7 @@ export default function DepegCard({ wallet }: { wallet: string }) {
     <div className="guard" data-testid="depeg-arm" style={{ marginTop: 28 }}>
       <div className="g-head"><span className="kicker">Depeg guard</span><span className="tag vial">Sign once</span></div>
       <h3 className="g-title">Guard your stablecoins</h3>
-      <p className="ink2" style={{ fontSize: 16 }}>Wallets and lending oracles keep showing $1 while the market falls. Steady asks three independent Telegraph price miners, and when all three agree your coin has dropped to your line, it sends the swap you signed. It never sells below 90 cents.</p>
+      <p className="ink2" style={{ fontSize: 16 }}>Wallets and lending oracles keep showing $1 while the market falls. Steady asks three different Telegraph price miners, and when all three agree your coin has dropped to your line, it sends the swap you signed. It never sells below 90 cents.</p>
       <div className="g-line" style={{ marginTop: 14 }}>
         <span>
           {held.map(([s, v]) => <button key={s} className={`chip ${s === symbol ? "on" : ""}`} onClick={() => setSymbol(s)} disabled={!!prepared}>{s} {v.toFixed(2)}</button>)}

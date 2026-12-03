@@ -3,7 +3,7 @@
 <h1 align="center">Steady</h1>
 
 <p align="center"><b>Sign the rescue once. Steady sends it when your loan needs it.</b><br>
-Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the signed transaction, watches the loan, and sends it the moment health reaches your line. Near the line, three Telegraph price miners are asked whether the market already puts the loan there; if all three agree, it moves early.</p>
+Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the signed transaction, watches the loan, and sends it the moment health reaches your line. Near the line, three different Telegraph price miners are asked whether the market already puts the loan there; if all three agree, it moves early.</p>
 
 <p align="center">
 <a href="https://steady.jdollar.site">Live app</a> ·
@@ -16,7 +16,7 @@ Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the
 <p align="center">
 <img alt="Telegraph Season II" src="https://img.shields.io/badge/Telegraph-Season%20II-c6f432">
 <img alt="Solana mainnet reads" src="https://img.shields.io/badge/Solana-mainnet%20reads-14F195">
-<img alt="tests" src="https://img.shields.io/badge/tests-159%20passing-informational">
+<img alt="tests" src="https://img.shields.io/badge/tests-163%20passing-informational">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-lightgrey">
 </p>
 
@@ -65,10 +65,10 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 
 | What | Where |
 |---|---|
-| `CRYPTO_PRICE_USD` from three miners near the line; the rescue fires early only if all three agree within 1% and the market price already puts the loan at the line | [src/guard/early.ts](src/guard/early.ts) |
+| `CRYPTO_PRICE_USD` from three different miners on three different servers near the line; the rescue fires early only if all three agree within 1% and the market price already puts the loan at the line | [src/guard/early.ts](src/guard/early.ts) |
 | `CRYPTO_TRANSFER_VERIFY_GENERAL` on node 8453 confirms each fired rescue settled | [src/guard/routes.ts](src/guard/routes.ts) |
 | Partner: [Truvian](https://truvian.xyz) confirms every fired rescue with its miner (node 8453), and Truvian uses Steady's miner (node 7420317) for Solana pool liquidity in its token checks | [src/guard/routes.ts](src/guard/routes.ts), [src/miner/](src/miner/) |
-| Paid asks over x402 (Base Sepolia test USDC, $0.05 cap per answer, daily cap that resets at 00:00 UTC) | [src/telegraph/client.ts](src/telegraph/client.ts) |
+| Paid asks over x402 (test USDC on Base Sepolia or Monad testnet, $0.05 cap per answer, daily cap that resets at 00:00 UTC) | [src/telegraph/client.ts](src/telegraph/client.ts) |
 | `NEWS_SEARCH_GENERAL` per protocol held, judged by code | [src/engine/advice/advise.ts](src/engine/advice/advise.ts) |
 | `CRYPTO_YIELD_RATE_GENERAL` checked against the public rate | [src/engine/advice/advise.ts](src/engine/advice/advise.ts) |
 | `CRYPTO_YIELD_RATE_GENERAL` for staking pools, each answer checked against what the pool paid on chain; on Dec 2 2026 the miners ranked 2 and 3 answered 511% for JupSOL, which paid about 5% | [src/engine/staking.ts](src/engine/staking.ts) |
@@ -81,13 +81,21 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 
 **Network:** Solana mainnet for every read and simulation. Telegraph payments in test USDC, on Base Sepolia and, for routed questions, on Monad testnet; miner and evaluation material on the Telegraph testnet node (Ethereum Sepolia registry). Steady never holds keys for your wallet. The only transactions it ever sends are the Guard rescue and the depeg swap you signed yourself, and you can cancel them with one signature.
 
+## A mistake we found and fixed, Dec 3 2026
+
+Steady said three independent price miners had to agree before it moved money. The public signals showed otherwise: in the Nov 30 depeg test the three answers came from two miners (Bitstamp twice, Coinbase once), and in the price check before the Nov 30 rescue one miner also answered twice. The rescue itself fired on Steady's own chain read, not on that check.
+
+**Cause:** one question was routed to the top miner and two were pinned to the top two, so the same miner could answer twice. **Fix:** every price that can move money now comes from three different miners on three different servers, with spares when one fails, and the cards name them ([src/telegraph/client.ts](src/telegraph/client.ts), [test](src/telegraph/quorum.test.ts)). Different servers do not prove different data: two miners can still read the same exchange.
+
+**If you build on Telegraph:** compare the miner id on every answer before you count votes. Look one up with `curl https://devnode.telegraphprotocol.com/engine/v1/signal/<signal hash>`.
+
 ## Measured, not guessed
 
 | Claim | How it is checked |
 |---|---|
 | Loan health matches the protocol | Kamino and marginfi readers compared with each protocol's own numbers, recorded fixtures in [src/engine/__fixtures__](src/engine/__fixtures__) |
 | A single miner answer is not safe to act on | A paid miner answered $3,500,000 for Orca SOL/USDC (`Czfq3x…u44zE`) on Nov 25 2026. Read on Nov 27 2026, the vaults hold about $18M. Steady's own miner reads the vaults. |
-| Calls are made before the outcome | 23 signed predictions made Nov 26 2026 09:41 UTC, settling Nov 27 and Nov 29 from chain reads, each next to a blind frontier model answer ([/proof](https://steady.jdollar.site/proof), `GET /ledger`) |
+| Calls are made before the outcome | Signed predictions since Nov 26 2026, a new batch each day, settled from chain reads, each next to a frontier model asked twice: blind, and with the same numbers. On yes or no calls the model is ahead of Steady, and the page says so ([/proof](https://steady.jdollar.site/proof), `GET /ledger`) |
 | Fixes would land | Every prepared transaction is simulated on mainnet before you see it |
 | Takeovers are caught | Unit tests on real instruction bytes ([src/presign/check.test.ts](src/presign/check.test.ts)) and a live probe ([scripts/probe-audit.ts](scripts/probe-audit.ts)) |
 
@@ -99,7 +107,7 @@ Requires Node 22+, a Helius key, and an EVM key holding a little Base Sepolia te
 git clone https://github.com/jenzylove/steady && cd steady
 npm install          # on Windows add --force (one optional dependency is Linux only)
 cp .env.example .env # fill HELIUS_API_KEY, TELEGRAPH_PAYER_KEY, MEMO_SIGNER_KEY
-npm test             # 113 tests, live tests skipped
+npm test             # 163 tests, live tests skipped
 npm run api          # http://localhost:8788
 ```
 
@@ -132,7 +140,7 @@ The web app is in [web/](web/) (`cd web && npm install && npm run dev`, set `NEX
 
 **What does it improve?** Today a borrower sees a health number on each protocol's own dashboard and has to work out the fix alone. Steady reads every protocol at once, explains the risk in plain words, and prepares the transaction that fixes it, simulated before you see it.
 
-**What does it do today?** Everything above is live on mainnet reads. Telegraph answers cost about $0.01 each in test USDC, with one to three per wallet check; a full check takes about 30 seconds.
+**What does it do today?** Everything above is live on mainnet reads. Telegraph answers cost $0.01 to $0.02 each in test USDC, with up to a few per wallet check; a small wallet takes 10 to 30 seconds, a very large one can take over a minute.
 
 **Why would someone adopt it?** Because it saves the position, not just reports it. Before production: real USDC payments on Telegraph mainnet, deposit builders for marginfi and Save, and a paid plan for continuous watching.
 

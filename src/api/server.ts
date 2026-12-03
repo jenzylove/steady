@@ -10,6 +10,7 @@ import { buildFix } from "../fix/build.js";
 import { presign, isAddress } from "../presign/check.js";
 import { sign, verify, canonical, type Signed } from "../memo/memo.js";
 import { privateKeyToAccount } from "viem/accounts";
+import { VersionedTransaction } from "@solana/web3.js";
 import { spend } from "../telegraph/client.js";
 import type { Advice, FixSpec } from "../engine/advice/types.js";
 import { startLedgerJobs } from "../ledger/jobs.js";
@@ -110,6 +111,7 @@ const server = createServer(async (req, res) => {
       if (!allow(req)) return send(res, 429, { error: `free limit of ${FREE_RUNS} checks a day reached` }, origin);
       const p = await readPortfolio(wallet, ctx);
       const built = await buildFix(ctx, wallet, fix, p.positions);
+      if (built.transaction) bump("fixesBuilt");
       // Sign only a fix Steady itself recommended: it must sit in a signed advice memo for this wallet from the last 6 hours.
       const recommended = await recommendedBy(adviceMemo, wallet, fix);
       const memo = recommended && !built.unsupported
@@ -122,6 +124,7 @@ const server = createServer(async (req, res) => {
       const { wallet, transaction, history } = await body(req);
       if (!isAddress(wallet) || typeof transaction !== "string") return send(res, 400, { error: "wallet and base64 transaction are required" }, origin);
       if (!allow(req)) return send(res, 429, { error: `free limit of ${FREE_RUNS} checks a day reached` }, origin);
+      try { VersionedTransaction.deserialize(Buffer.from(transaction, "base64")); } catch { return send(res, 400, { error: "that is not a Solana transaction" }, origin); }
       const r = await presign(ctx, transaction, wallet, { history: Array.isArray(history) ? history : [] });
       bump("txChecks");
       return send(res, 200, { result: r, memo: await sign({ wallet, result: r }) }, origin);
@@ -149,7 +152,9 @@ const server = createServer(async (req, res) => {
 
     return send(res, 404, { error: "routes: POST /advise, POST /fix, POST /presign, POST /verify, GET /ledger, GET /stats, GET /health" }, origin);
   } catch (e) {
-    return send(res, 500, { error: scrub(String(e)).slice(0, 300) }, origin);
+    console.error("request failed", req.url?.split("?")[0], scrub(String(e)).slice(0, 300));
+    if (e instanceof SyntaxError) return send(res, 400, { error: "the request body is not valid JSON" }, origin);
+    return send(res, 500, { error: "Steady could not finish this one. Check what you sent, or try again in a minute." }, origin);
   }
 });
 

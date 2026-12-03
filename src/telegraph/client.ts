@@ -84,7 +84,15 @@ export async function ask(intent: string, params: Record<string, unknown>, miner
   }
 }
 
-export interface MinerInfo { id: string; slug: string; name: string; score?: number; rank?: number }
+export interface MinerInfo { id: string; slug: string; name: string; score?: number; rank?: number; host?: string }
+
+const hostOf = (u: unknown): string | undefined => { try { return new URL(String(u)).hostname.toLowerCase(); } catch { return undefined; } };
+
+/** Keep the best ranked miner per server, so two listings that sit on one machine or one API count once. A miner with no readable server is skipped. */
+export function onePerHost(miners: MinerInfo[]): MinerInfo[] {
+  const seen = new Set<string>();
+  return miners.filter((m) => !!m.host && !seen.has(m.host) && !!seen.add(m.host));
+}
 
 /** Live miners for an intent, best scored first (free endpoint). */
 export async function minersFor(intent: string, limit = 5): Promise<MinerInfo[]> {
@@ -94,7 +102,7 @@ export async function minersFor(intent: string, limit = 5): Promise<MinerInfo[]>
   for (const m of all) {
     if (!(m.supported_intents || []).includes(intent)) continue;
     const s = (m.scores || []).find((x: any) => x.intent_id === intent);
-    out.push({ id: String(m.id), slug: m.slug, name: m.name, score: s?.score, rank: s?.rank });
+    out.push({ id: String(m.id), slug: m.slug, name: m.name, score: s?.score, rank: s?.rank, ...(hostOf(m.base_url) ? { host: hostOf(m.base_url)! } : {}) });
   }
   out.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
   return out.slice(0, limit);
@@ -122,29 +130,54 @@ export async function quorum<T>(opts: {
   same: (a: T, b: T) => boolean;
   pinned?: string[]; // miner ids for verify and compare
   need?: number;
+  /** Ask only pinned miners that sit on different servers, with spares for the ones that fail. Used where an answer can move money. */
+  separate?: MinerInfo[];
 }): Promise<QuorumResult<T>> {
-  const pinned = opts.pinned ?? (await minersFor(opts.intent, 3)).map((m) => m.id);
-  const plan: { role: Role; miner?: string }[] = [{ role: "answer" }, ...pinned.slice(0, 2).map((m, i) => ({ role: (i === 0 ? "verify" : "compare") as Role, miner: m }))];
-  // The routed answer can settle on Monad (TELEGRAPH_SETTLE=monad); pinned verify and compare asks stay on the node.
-  const raw = await Promise.all(plan.map((p) => (!p.miner && process.env.TELEGRAPH_SETTLE === "monad" ? askMonad(opts.intent, opts.params) : ask(opts.intent, opts.params, p.miner))));
-  const answers: QuorumAnswer<T>[] = raw.map((a, i): QuorumAnswer<T> => {
-    const role = plan[i]?.role ?? "answer";
+  const need = opts.need ?? 2;
+  const grade = (a: Answer, role: Role): QuorumAnswer<T> => {
     if (!a.ok || !a.result) return { ...a, role, used: false, rejectReason: a.error || "no result" };
     const v = opts.extract(a.result);
     if (v === undefined || v === null) return { ...a, role, used: false, rejectReason: "field missing" };
     const bad = opts.valid?.(v);
     if (bad) return { ...a, role, value: v, used: false, rejectReason: bad };
     return { ...a, role, value: v, used: true };
-  });
-  const good = answers.filter((a) => a.used);
-  const need = opts.need ?? 2;
-  let value: T | undefined;
-  for (const a of good) {
-    const agreeing = good.filter((b) => opts.same(a.value as T, b.value as T));
-    if (agreeing.length >= need) { value = a.value as T; break; }
+  };
+  const roles: Role[] = ["answer", "verify", "compare"];
+  if (opts.separate) {
+    const queue = opts.separate.slice(0, need + 3);
+    const answers: QuorumAnswer<T>[] = [];
+    while (queue.length && answers.filter((a) => a.used).length < need) {
+      const batch = queue.splice(0, need - answers.filter((a) => a.used).length);
+      const got = await Promise.all(batch.map((m) => ask(opts.intent, opts.params, m.id).then((a) => ({ ...a, minerId: m.id, minerName: a.minerName ?? m.name }))));
+      for (const a of got) answers.push(grade(a, roles[Math.min(answers.length, 2)]!));
+    }
+    return settle(opts.intent, dropRepeats(answers), need, opts.same);
   }
-  for (const a of answers) if (a.used && value !== undefined && !opts.same(a.value as T, value)) { a.used = false; a.rejectReason = "disagrees with quorum"; }
-  return { intent: opts.intent, answers, value, agreed: value !== undefined, costUsd: answers.reduce((s, a) => s + (a.costUsd ?? 0), 0) };
+  const pinned = opts.pinned ?? (await minersFor(opts.intent, 3)).map((m) => m.id);
+  const plan: { role: Role; miner?: string }[] = [{ role: "answer" }, ...pinned.slice(0, 2).map((m, i) => ({ role: (i === 0 ? "verify" : "compare") as Role, miner: m }))];
+  // The routed answer can settle on Monad (TELEGRAPH_SETTLE=monad); pinned verify and compare asks stay on the node.
+  const raw = await Promise.all(plan.map((p) => (!p.miner && process.env.TELEGRAPH_SETTLE === "monad" ? askMonad(opts.intent, opts.params) : ask(opts.intent, opts.params, p.miner))));
+  const answers = raw.map((a, i) => grade(a, plan[i]?.role ?? "answer"));
+  return settle(opts.intent, dropRepeats(answers), need, opts.same);
+}
+
+/** The same miner answering twice is one opinion: only its first usable answer counts. */
+function dropRepeats<T>(answers: QuorumAnswer<T>[]): QuorumAnswer<T>[] {
+  const seen = new Set<string>();
+  for (const a of answers) {
+    if (!a.used || !a.minerId) continue;
+    const id = String(a.minerId);
+    if (seen.has(id)) { a.used = false; a.rejectReason = "the same miner already answered"; } else seen.add(id);
+  }
+  return answers;
+}
+
+function settle<T>(intent: string, answers: QuorumAnswer<T>[], need: number, same: (a: T, b: T) => boolean): QuorumResult<T> {
+  const good = answers.filter((a) => a.used);
+  let value: T | undefined;
+  for (const a of good) if (good.filter((b) => same(a.value as T, b.value as T)).length >= need) { value = a.value as T; break; }
+  for (const a of answers) if (a.used && value !== undefined && !same(a.value as T, value)) { a.used = false; a.rejectReason = "disagrees with quorum"; }
+  return { intent, answers, value, agreed: value !== undefined, costUsd: answers.reduce((s, a) => s + (a.costUsd ?? 0), 0) };
 }
 
 /** A free-form ask for intents the node has no typed schema for yet (sent as {intent, query}), pinned to one miner. Never throws. */

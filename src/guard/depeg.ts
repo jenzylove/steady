@@ -1,5 +1,5 @@
 // Depeg Guard: the owner signs, in advance, a swap out of a stablecoin they hold (durable nonce, so it does not expire).
-// Steady sends that exact signed swap only when three independent Telegraph price miners (CRYPTO_PRICE_USD, all three
+// Steady sends that exact signed swap only when three different Telegraph price miners (CRYPTO_PRICE_USD, all three
 // within 1%) agree the coin has fallen to the owner's line. Lending oracles and most wallets keep showing $1 for a
 // stablecoin until well after the market has moved; the miners' agreed market price is what fires it, so Telegraph
 // decides. A free market price is only a pre filter that decides when it is worth paying for the miners.
@@ -11,7 +11,7 @@ import {
 } from "@solana/web3.js";
 import type { AdapterContext } from "../engine/types.js";
 import { RESCUE_DEXES } from "../fix/kamino-sdk.js";
-import { askPrice, type PriceAsk } from "./early.js";
+import { askPrice, usedMiners, type PriceAsk } from "./early.js";
 import { messageHash, nonceAddress, nonceCreateTx, readNonce, simulateSigned, checkSigned, type FireDeps } from "./guard.js";
 
 export const DEPEG_FILE = process.env.DEPEG_PATH ?? resolve(process.env.GUARD_PATH ? dirname(process.env.GUARD_PATH) : resolve(process.cwd(), "data"), "depeg.json");
@@ -31,7 +31,7 @@ export const ASK_EVERY_MS = 2 * 60_000;
 
 export type DepegStatus = "prepared" | "armed" | "fired" | "failed" | "stale" | "cancelled";
 export interface DepegEvent { at: string; kind: "armed" | "fired" | "failed" | "stale" | "cancelled" | "check"; note: string; signature?: string | undefined }
-export interface DepegCheck { at: string; free?: number | undefined; market?: number | undefined; agreed: boolean; signals: string[]; costUsd: number; fire: boolean }
+export interface DepegCheck { at: string; free?: number | undefined; market?: number | undefined; agreed: boolean; signals: string[]; miners?: string[] | undefined; costUsd: number; fire: boolean }
 export interface DepegGuard {
   kind: "depeg";
   wallet: string;
@@ -93,7 +93,7 @@ export async function freePrice(ctx: AdapterContext, mint: string): Promise<numb
 
 type JupIx = { programId: string; accounts: { pubkey: string; isSigner: boolean; isWritable: boolean }[]; data: string };
 const MEMO = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
-const MEMO_TEXT = "Steady depeg guard. This swap was signed by the owner and is sent only when three independent Telegraph price miners agree the coin hit the owner line. steady.jdollar.site ";
+const MEMO_TEXT = "Steady depeg guard. This swap was signed by the owner and is sent only when three different Telegraph price miners agree the coin hit the owner line. steady.jdollar.site ";
 const memoIx = (n: number) => new TransactionInstruction({ programId: MEMO, keys: [], data: Buffer.from(MEMO_TEXT.repeat(Math.ceil(n / MEMO_TEXT.length) + 1).slice(0, n), "utf8") });
 const toIx = (i: JupIx) => new TransactionInstruction({ programId: new PublicKey(i.programId), keys: i.accounts.map((a) => ({ pubkey: new PublicKey(a.pubkey), isSigner: a.isSigner, isWritable: a.isWritable })), data: Buffer.from(i.data, "base64") });
 
@@ -162,7 +162,7 @@ export async function prepareDepeg(ctx: AdapterContext, wallet: string, symbol: 
     nonceAccount, nonceValue: nonce.value, preparedMessage: messageHash(built.tx),
     summary: line > 1
       ? `Test fire: the line is above $1, so this swaps ${amount} ${sym} into ${s.out} as soon as three Telegraph price miners agree on the price, never for less than ${floor} each.`
-      : `When three independent Telegraph price miners agree ${sym} has fallen to $${line} or below, Steady sends this swap of ${amount} ${sym} into ${s.out}. It can never sell for less than $${floor} each.`,
+      : `When three different Telegraph price miners agree ${sym} has fallen to $${line} or below, Steady sends this swap of ${amount} ${sym} into ${s.out}. It can never sell for less than $${floor} each.`,
     status: "prepared", createdAt: new Date().toISOString(), events: [],
   };
   // Only an unsigned draft is replaced here; an armed guard is retired in armDepeg, after the owner signs.
@@ -191,7 +191,7 @@ export async function decideDepeg(symbol: string, line: number, ask: PriceAsk = 
   const q = await ask(symbol);
   const signals = q.answers.filter((a) => a.used && a.signalHash).map((a) => a.signalHash!);
   const market = q.agreed ? q.value : undefined;
-  return { at: new Date().toISOString(), market, agreed: q.agreed && market !== undefined, signals, costUsd: q.costUsd, fire: q.agreed && market !== undefined && market <= line };
+  return { at: new Date().toISOString(), market, agreed: q.agreed && market !== undefined, signals, miners: usedMiners(q), costUsd: q.costUsd, fire: q.agreed && market !== undefined && market <= line };
 }
 
 /** One pass over armed depeg guards. */
@@ -214,7 +214,7 @@ export async function tickDepeg(ctx: AdapterContext, ds: DepegGuard[], deps: Dep
           const ok = await deps.confirm(sig);
           g.status = ok ? "fired" : "failed"; g.firedSignature = sig;
           g.events.push({ at: new Date().toISOString(), kind: ok ? "fired" : "failed", signature: sig,
-            note: `three Telegraph price miners agreed ${g.symbol} is $${c.market!.toFixed(4)}, at or below the line $${g.line}; swapped ${g.amount} ${g.symbol} into ${g.outSymbol}${ok ? "" : " (did not confirm)"}. Signals ${c.signals.map((s) => s.slice(0, 10)).join(", ")}` });
+            note: `three different Telegraph price miners (${(c.miners ?? []).join(", ")}) agreed ${g.symbol} is $${c.market!.toFixed(4)}, at or below the line $${g.line}; swapped ${g.amount} ${g.symbol} into ${g.outSymbol}${ok ? "" : " (did not confirm)"}. Signals ${c.signals.map((s) => s.slice(0, 10)).join(", ")}` });
           continue;
         }
       }

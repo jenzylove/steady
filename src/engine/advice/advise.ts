@@ -61,6 +61,7 @@ export async function rateOpportunities(r: AdapterResult, ctx: AdapterContext, o
     const best = buildable ?? top;
     if (!best || best.apy < 1) continue;
     const evidence: Evidence[] = [];
+    let confirmed = !opts.telegraph; // no Telegraph miner confirms the rate, no sign button
     if (opts.telegraph) {
       const q = await quorum<number>({
         intent: "CRYPTO_YIELD_RATE_GENERAL",
@@ -71,7 +72,8 @@ export async function rateOpportunities(r: AdapterResult, ctx: AdapterContext, o
         need: 1,
       });
       cost += q.costUsd;
-      for (const a of q.answers) evidence.push(toEvidence(a, a.result ? `supply APY ${String(a.result.supply_apy)}%` : a.error ?? "no answer"));
+      for (const a of q.answers) evidence.push(toEvidence({ ...a, rejectReason: a.used ? undefined : !a.ok ? "this miner could not answer the question" : a.rejectReason === "field missing" ? "its answer had no rate in it" : a.rejectReason }, typeof a.result?.supply_apy === "number" ? `said ${a.result.supply_apy}% a year` : "no usable rate"));
+      confirmed = q.agreed;
     }
     const yearly = (p.usd! * best.apy) / 100;
     out.push({
@@ -79,7 +81,7 @@ export async function rateOpportunities(r: AdapterResult, ctx: AdapterContext, o
       title: `${p.amount.toFixed(2)} ${sym} is idle; ${best.protocol} pays ${best.apy.toFixed(2)}% (about $${yearly.toFixed(0)} a year)`,
       numbers: { symbol: sym, idleUsd: Math.round(p.usd! * 100) / 100, apy: Math.round(best.apy * 100) / 100, protocol: best.protocol, yearlyUsd: Math.round(yearly), ...(top && top.protocol !== best.protocol && top.apy > best.apy ? { higherElsewhereProtocol: top.protocol, higherElsewhereApy: Math.round(top.apy * 100) / 100 } : {}) },
       sources: [...p.sources, best.source], evidence,
-      ...(buildable ? { fix: { action: "deposit", protocol: "kamino", mintIn: p.mint!, amount: p.amount, reason: `Deposit idle ${sym} into Kamino at ${buildable.apy.toFixed(2)}%` } } : {}),
+      ...(buildable && confirmed ? { fix: { action: "deposit", protocol: "kamino", mintIn: p.mint!, amount: p.amount, reason: `Deposit idle ${sym} into Kamino at ${buildable.apy.toFixed(2)}%` } } : {}),
     });
   }
   return { findings: out, cost };
