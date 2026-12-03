@@ -107,3 +107,11 @@ a.running-c:hover .running-v { color: var(--vial-ink); }
   .running .running-c:nth-child(-n + 2) { border-top: 0; }
   .running .running-c:nth-child(2n) { padding-left: 14px !important; border-left: 1px solid var(--line) !important; }
 }
+
+/* What Steady does: one roomy card per feature */
+.does { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 44px 36px; margin-top: 14px; }
+@media (max-width: 1100px) { .does { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .does { grid-template-columns: 1fr; gap: 40px; } }
+.does-i { display: flex; flex-direction: column; gap: 12px; padding-top: 22px; border-top: 1px solid var(--line); min-width: 0; }
+.does-t { font-size: 22px; font-weight: 600; line-height: 1.25; }
+.does-go { margin-top: auto; padding-top: 6px; font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; width: fit-content; }

@@ -2,8 +2,8 @@
 
 <h1 align="center">Steady</h1>
 
-<p align="center"><b>Sign the rescue once. Steady sends it when your loan needs it.</b><br>
-Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the signed transaction, watches the loan, and sends it the moment health reaches your line. Near the line, three different Telegraph price miners are asked whether the market already puts the loan there; if all three agree, it moves early.</p>
+<p align="center"><b>Know what could hurt your Solana wallet. Then fix it.</b><br>
+Steady reads everything a Solana wallet holds from mainnet, buys what the chain cannot tell it from Telegraph miners and checks every answer, then prepares the fix for you to sign in Phantom. It can also act on its own with a transaction you signed in advance: a loan rescue, or a swap out of a stablecoin that lost its peg.</p>
 
 <p align="center">
 <a href="https://steady.jdollar.site">Live app</a> ·
@@ -21,6 +21,22 @@ Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the
 </p>
 
 <p align="center"><img src="docs/media/hero.png" alt="Steady reading a real wallet with a Kamino loan near liquidation" width="100%"></p>
+
+## What Steady covers
+
+| What it does | Telegraph Season II | Try it | Proof |
+|---|---|---|---|
+| Rescues a loan before liquidation, on Kamino and marginfi | Mission 14 | [Check a wallet](https://steady.jdollar.site/app?wallet=44tDHrCk3yr91ruoGk9VZMHJoKDjviuHAXZrwYBfsCaS) | [Real rescue on mainnet, Nov 30](#the-first-real-rescue-nov-30-2026) |
+| Swaps out of a stablecoin only when three different price miners agree it lost its peg | Mission 02 | [Check a wallet](https://steady.jdollar.site/app) | [Swap on Solscan](https://solscan.io/tx/sthJNcUCHR148YyCss8uUjzbjTxCEmaN6AMN1MjwmADy4MnyjS9VufF5JZ77ECsqQ9Tmj5PhjqNHkZNNhhgnT76) |
+| Watches your wallet on its own, on a daily spend limit, and tells you on Telegram | Mission 09 | [@steadysol_bot](https://t.me/steadysol_bot) | [Counters](https://steady-api-production-df2c081e.up.railway.app/stats) |
+| Makes signed calls before the outcome and settles them from the chain | Mission 13 | [Proof](https://steady.jdollar.site/proof) | [Raw ledger](https://steady-api-production-df2c081e.up.railway.app/ledger) |
+| Sells a wallet check to other agents on Virtuals ACP | Use case 07 | [Books](https://steady-api-production-df2c081e.up.railway.app/acp/books) | [Payout on Base](https://basescan.org/tx/0x5997a3e638271618fcb4a3dde0d1806e507f3e56c276eb0e41383b5f8f58a073) |
+| Pays for routed Telegraph answers in USDC on Monad testnet | Use case 14 (Monad) | [Code](src/telegraph/client.ts) | [Monad tx](https://testnet.monadscan.com/tx/0x824ee4244ac2af91ca78b9fb6adba198945fbf7ce9c3e909ca8b91f6436f9d37) |
+| Puts idle SOL to work, including a direct stake with P2P.org's validator | Use case 46 | [Check a wallet](https://steady.jdollar.site/app) | [Line by line](docs/use-case-46.md) |
+| Checks the validator holding your SOL | Use case 47 | [Check a validator](https://steady.jdollar.site/validator) | [Line by line](docs/use-case-47.md) |
+| Answers Solana pool depth for every app on Telegraph | Miners track | [Miner](https://steady.jdollar.site/miner) | [Call it](#for-builders) |
+
+Both paid Virtuals jobs so far were bought by our own test agent. The P2P.org and marginfi paths are live and tested on mainnet; no real stake or marginfi Guard has been signed yet.
 
 ## The first real rescue, Nov 30 2026
 

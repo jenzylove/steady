@@ -28,6 +28,17 @@ const FAQ = [
   { q: "Is this investment advice?", a: "No. Steady shows you facts about your own positions and a fix you can choose to sign. Code decides every finding and every fix, and the words come from those same rules. No language model writes your advice." },
 ];
 
+const DOES: { tag: string; t: string; d: string; go: string; href: string; ext?: boolean }[] = [
+  { tag: "Loans · Kamino and marginfi", t: "Rescue a loan before liquidation", d: "Steady prepares the repay from the loan's own collateral. Or sign it once, and Guard sends it when your health reaches your line.", go: "Check a wallet", href: "/app" },
+  { tag: "Stablecoins", t: "Swap out when a coin loses its peg", d: "A swap you sign once. It goes out only when three different Telegraph price miners agree the coin fell to your line.", go: "Check a wallet", href: "/app" },
+  { tag: "Staking · use case 46", t: "Put idle SOL to work", d: "Compares six staking pools by what they really paid, and can stake directly with P2P.org's validator.", go: "Check a wallet", href: "/app" },
+  { tag: "Validators · use case 47", t: "Check the validator holding your SOL", d: "Offline, earning less than the network, or taking more than the fee it shows, and what it cost you.", go: "Check a validator", href: "/validator" },
+  { tag: "Before you sign", t: "Block the bad signature", d: "Tests any transaction on live Solana and blocks wallet takeovers, hidden approvals and lookalike addresses.", go: "Check a transaction", href: "/check" },
+  { tag: "For other agents · use case 07", t: "Hire Steady on Virtuals", d: "Agents can buy a Solana wallet check on Virtuals ACP for 0.5 USDC. Its books are public.", go: "See the books", href: "https://steady-api-production-df2c081e.up.railway.app/acp/books", ext: true },
+  { tag: "Telegraph miner", t: "Sell pool depth to every app", d: "Steady's own miner answers how much money sits in a Solana pool, read from the pool's own vaults.", go: "See the miner", href: "/miner" },
+  { tag: "Scorecard", t: "Calls made before the outcome", d: "Signed predictions about real positions, settled from the chain, next to a frontier model's answers.", go: "See the proof", href: "/proof" },
+];
+
 export default function Home() {
   return (
     <>
@@ -50,10 +61,29 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="sec" id="guard">
+      <section className="sec" id="does">
         <div className="wrap">
           <Reveal className="sec-head">
             <span className="sec-num">01</span>
+            <h2 className="display sec-title">What Steady does</h2>
+          </Reveal>
+          <div className="does">
+            {DOES.map((d, i) => (
+              <Reveal key={d.t} className="does-i" delay={(i % 4) * 80}>
+                <span className="kicker">{d.tag}</span>
+                <h3 className="does-t">{d.t}</h3>
+                <p className="ink2">{d.d}</p>
+                {d.ext ? <a className="does-go" href={d.href} target="_blank" rel="noreferrer">{d.go}</a> : <Link className="does-go" href={d.href}>{d.go}</Link>}
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="sec" id="guard">
+        <div className="wrap">
+          <Reveal className="sec-head">
+            <span className="sec-num">02</span>
             <h2 className="display sec-title">Sign the rescue once. Steady sends it when your loan needs it.</h2>
           </Reveal>
           <div className="trio">
@@ -79,7 +109,7 @@ export default function Home() {
       <section className="sec" id="how">
         <div className="wrap">
           <Reveal className="sec-head">
-            <span className="sec-num">02</span>
+            <span className="sec-num">03</span>
             <h2 className="display sec-title">How it works</h2>
           </Reveal>
           <Reveal><Flow /></Reveal>
@@ -89,7 +119,7 @@ export default function Home() {
       <section className="sec" id="proof">
         <div className="wrap">
           <Reveal className="sec-head">
-            <span className="sec-num">03</span>
+            <span className="sec-num">04</span>
             <h2 className="display sec-title">Proof, not promises</h2>
           </Reveal>
           <div className="trio">
@@ -120,7 +150,7 @@ export default function Home() {
       <section className="sec" id="sign">
         <div className="wrap">
           <Reveal className="sec-head">
-            <span className="sec-num">04</span>
+            <span className="sec-num">05</span>
             <h2 className="display sec-title">Before you sign anything</h2>
           </Reveal>
           <Reveal className="split">
@@ -140,7 +170,7 @@ export default function Home() {
       <section className="sec" id="miner">
         <div className="wrap">
           <Reveal className="sec-head">
-            <span className="sec-num">05</span>
+            <span className="sec-num">06</span>
             <h2 className="display sec-title">The miner</h2>
           </Reveal>
           <Reveal className="split">
@@ -157,7 +187,7 @@ export default function Home() {
       <section className="sec" id="faq">
         <div className="wrap">
           <Reveal className="sec-head">
-            <span className="sec-num">06</span>
+            <span className="sec-num">07</span>
             <h2 className="display sec-title">Questions</h2>
           </Reveal>
           <Reveal>
