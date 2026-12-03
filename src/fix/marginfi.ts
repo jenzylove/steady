@@ -5,7 +5,7 @@
 import { AddressLookupTableAccount, ComputeBudgetProgram, PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction, type AccountMeta } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type { AdapterContext, Position } from "../engine/types.js";
-import { getMultiple, rpc } from "../engine/adapters/lib.js";
+import { getMultiple, getPrices, rpc } from "../engine/adapters/lib.js";
 import { decodeAccount, decodeBank, MARGINFI_PROGRAM, type MarginfiBank } from "../engine/adapters/marginfi.js";
 
 const PROGRAM = new PublicKey(MARGINFI_PROGRAM);
@@ -98,7 +98,7 @@ const toIx = (i: JupIx) => new TransactionInstruction({ programId: new PublicKey
 export async function jup<T>(ctx: AdapterContext, path: string, init?: RequestInit, waitMs = 1500): Promise<T> {
   for (let i = 0; ; i++) {
     const res = await ctx.fetch(`${JUP}${path}`, init);
-    if (res.status !== 429 && res.status < 500) return (await res.json()) as T;
+    if (!(res.status === 429 || res.status >= 500)) return (await res.json()) as T;
     if (i === 4) throw new Error("the swap service is busy right now. Wait a minute and prepare it again.");
     await new Promise((ok) => setTimeout(ok, waitMs * (i + 1)));
   }
@@ -118,6 +118,9 @@ export async function marginfiRepay(ctx: AdapterContext, wallet: string, account
   const bankKeys = acc.balances.map((b) => b.bank);
   const got = await getMultiple(ctx, bankKeys);
   const banks = new Map(bankKeys.flatMap((k, i) => (got.accounts[i] ? [[k, decodeBank(k, got.accounts[i]!.data)] as const] : [])));
+  // marginfi's stored prices can lag the market, which would size the sale too small. Use live prices where there is one.
+  const live = await getPrices(ctx, [...banks.values()].map((b) => b.mint)).catch(() => new Map<string, number>());
+  for (const b of banks.values()) { const p = live.get(b.mint); if (p) b.priceUsd = p; }
   const debt = acc.balances.map((b) => ({ b, k: banks.get(b.bank) })).find((x) => x.k?.mint === debtMint && x.b.liabilityShares > 0);
   if (!debt?.k) return { route: "repay", unsupported: `this loan has no ${symbol} debt` };
   const mints = await getMultiple(ctx, [...banks.values()].map((b) => b.mint));
@@ -159,16 +162,22 @@ export async function marginfiRepay(ctx: AdapterContext, wallet: string, account
   const cs = positions.find((p) => p.mint === coll.k.mint)?.symbol ?? "collateral";
   const drop = Math.min(Math.max(opts.atDropPct ?? 0, 0), 0.5);
   const slip = 50 + Math.round(drop * 10_000);
-  const need = ((pay * debt.k.priceUsd) / coll.k.priceUsd / (1 - drop)) * 1.008;
+  let need = ((pay * debt.k.priceUsd) / coll.k.priceUsd / (1 - drop)) * 1.008;
   if (need > coll.amount * 0.98) return { route: "repay-with-collateral", unsupported: `the ${cs} in this loan does not cover that repay` };
-  const rawSell = BigInt(Math.floor(need * 10 ** coll.k.decimals));
+  let rawSell = BigInt(Math.floor(need * 10 ** coll.k.decimals));
   const base = await bankLuts(ctx, [debt.k.address, coll.k.address]);
 
-  let tooBig = false;
+  let tooBig = false, short = false;
   for (const [max, direct, shared] of [[40, false, true], [32, false, true], [28, false, true], [24, false, true], [20, false, true], [16, true, true], [20, false, false], [24, true, false]] as const) {
-    const q = await jup<{ outAmount?: string; otherAmountThreshold?: string }>(ctx, `/quote?inputMint=${coll.k.mint}&outputMint=${debtMint}&amount=${rawSell}&slippageBps=${slip}&maxAccounts=${max}${direct ? "&onlyDirectRoutes=true" : ""}${opts.dexes ? `&dexes=${encodeURIComponent(opts.dexes.join(","))}` : ""}`);
-    // The worst price the swap accepts must still cover the repay, or the whole transaction would fail when it is needed.
-    if (!q.outAmount || (drop === 0 && BigInt(q.otherAmountThreshold ?? "0") < rawPay)) continue;
+    const quote = () => jup<{ outAmount?: string; otherAmountThreshold?: string }>(ctx, `/quote?inputMint=${coll.k.mint}&outputMint=${debtMint}&amount=${rawSell}&slippageBps=${slip}&maxAccounts=${max}${direct ? "&onlyDirectRoutes=true" : ""}${opts.dexes ? `&dexes=${encodeURIComponent(opts.dexes.join(","))}` : ""}`);
+    let q = await quote();
+    // The worst price the swap accepts must still cover the repay, or the whole transaction would fail. Sell a little more and ask again.
+    for (let i = 0; i < 2 && drop === 0 && q.outAmount && BigInt(q.otherAmountThreshold ?? "0") < rawPay; i++) {
+      const more = need * (Number(rawPay) / Math.max(1, Number(q.otherAmountThreshold))) * 1.002;
+      if (more > coll.amount * 0.98 || more > need * 1.05) break;
+      need = more; rawSell = BigInt(Math.floor(need * 10 ** coll.k.decimals)); q = await quote();
+    }
+    if (!q.outAmount || (drop === 0 && BigInt(q.otherAmountThreshold ?? "0") < rawPay)) { short ||= !!q.outAmount; continue; }
     const s = await jup<{ swapInstruction?: JupIx; addressLookupTableAddresses?: string[] }>(ctx, `/swap-instructions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quoteResponse: q, userPublicKey: wallet, wrapAndUnwrapSol: false, useSharedAccounts: shared }) });
     if (!s.swapInstruction) continue;
     const before = [...head, ...fees,
@@ -192,5 +201,5 @@ export async function marginfiRepay(ctx: AdapterContext, wallet: string, account
     if (p.size > MAX_TX) { tooBig = true; continue; }
     return { route: "repay-with-collateral", pays: pay, transaction: p.tx, summary: `Sells about ${+need.toFixed(4)} ${cs} from the loan's own collateral to repay ${+pay.toFixed(4)} ${symbol}. Any ${symbol} left over stays in your wallet.` };
   }
-  return { route: "repay-with-collateral", unsupported: tooBig ? "the swap routes available right now do not fit in one Solana transaction. Try again in a few minutes." : `there is no swap from ${cs} to ${symbol} right now. Try again in a few minutes.` };
+  return { route: "repay-with-collateral", unsupported: short ? `the price of ${cs} is moving too much to size this safely right now. Try again in a minute.` : tooBig ? "the swap routes available right now do not fit in one Solana transaction. Try again in a few minutes." : `there is no swap from ${cs} to ${symbol} right now. Try again in a few minutes.` };
 }

@@ -53,7 +53,7 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 ## What it does
 
 0. **Guards the loan, on Kamino and marginfi.** For Kamino, Steady builds a repay with collateral (flash borrow, sell part of the collateral, repay) sized to still cover the debt after the collateral falls to your line. You sign it once with a durable nonce, so it stays valid until it is used or you cancel. Steady checks the loan every 45 seconds and sends exactly those signed bytes at the line. Cancel closes the nonce account, which kills the signed rescue for good. Code: [src/guard/](src/guard/).
-   **marginfi, added Dec 3 2026:** one transaction opens marginfi's flash loan, takes out part of the collateral, swaps it, repays the debt and closes the flash loan, where marginfi checks the account itself. Run without sending on 15 real marginfi loans, it passed on all 12 whose wallets had SOL to pay the network fee. A marginfi Guard has not fired with real money yet; the Nov 30 rescue was on Kamino. Guard acts only on the health marginfi computes fresh, never on its stored prices.
+   **marginfi, added Dec 3 2026:** one transaction opens marginfi's flash loan, takes out part of the collateral, swaps it, repays the debt and closes the flash loan, where marginfi checks the account itself. Run without sending on 20 real marginfi loans (SOL collateral, USDC debt, owners with SOL for fees) on Dec 3 2026, all 20 passed. A marginfi Guard has not fired with real money yet; the Nov 30 rescue was on Kamino. Guard acts only on the health marginfi computes fresh, never on its stored prices.
 1. **Reads the whole wallet from mainnet.** Tokens, staked SOL and LSTs, loans on Kamino, marginfi and Save, LP on Orca, Raydium and Meteora, perps on Drift and Jupiter. Every loan shows Steady's own health next to the number the protocol reports, so you can see they agree.
 2. **Buys what the chain cannot know.** News about each protocol the wallet uses, sanctions screening for recipients, and supply rates, paid per answer through Telegraph with x402. Code judges every answer, and the ones that do not hold up are shown struck out with the reason.
 3. **Builds the fix.** For the sample loan, Steady uses Kamino's SDK to flash borrow, repay the USDT, withdraw JLP and swap it back in one transaction, so no spare tokens are needed. It runs on mainnet first without sending, then Phantom asks you to approve.
@@ -89,6 +89,16 @@ Steady said three independent price miners had to agree before it moved money. T
 **Cause:** one question was routed to the top miner and two were pinned to the top two, so the same miner could answer twice. **Fix:** every price that can move money now comes from three different miners on three different servers, with spares when one fails, and the cards name them ([src/telegraph/client.ts](src/telegraph/client.ts), [test](src/telegraph/quorum.test.ts)). Different servers do not prove different data: two miners can still read the same exchange.
 
 **If you build on Telegraph:** compare the miner id on every answer before you count votes. Look one up with `curl https://devnode.telegraphprotocol.com/engine/v1/signal/<signal hash>`.
+
+## Public updates
+
+Steady is a Telegraph Hackathon Season II entry, competing for prizes.
+
+- **Nov 27:** [what Steady is and why](https://x.com/Dollar782/status/2126218277479125377)
+- **Nov 29:** [progress in numbers](https://x.com/Dollar782/status/2127169859741982850)
+- **Nov 30:** [the first real rescue, and what broke on the way](https://github.com/telegraphprotocol/bounties/issues/202#issuecomment-7273098533)
+- **Dec 2:** [submission and demo](https://x.com/Dollar782/status/2128054983610253511)
+- **From outside testers, Dec 2:** a tester's blocked send showed a raw Solana code; the fix is [8aa890f](https://github.com/jenzylove/steady/commit/8aa890f). Another tester asked the miner for a Raydium pool and compared the answer with two public sites (Telegraph Discord, showcase).
 
 ## Measured, not guessed
 
