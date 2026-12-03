@@ -91,8 +91,13 @@ async function handle(e: any): Promise<void> {
   if (e.status === "rejected") console.log(`[acp] job ${id}: rejected (${e.entry?.event?.reason ?? "no reason"})`);
 }
 
-async function main(): Promise<void> {
-  const me = await acp(["agent", "whoami"]);
+export const sellerState = { ready: false, lastDrainAt: null as string | null };
+
+export async function main(): Promise<void> {
+  let me: any;
+  // On a new host the key has to be approved by the owner first: wait for it instead of crashing.
+  while (!(me = await acp(["agent", "whoami"]).catch(() => undefined)) || me.error) { console.log("[acp] waiting for sign in and key approval"); await new Promise((r) => setTimeout(r, 30_000)); }
+  sellerState.ready = true;
   console.log("[acp] Steady provider as", me?.name ?? me?.agent?.name ?? "agent", me?.walletAddress ?? "");
   if (!existsSync(FILE) || process.env.ACP_SPAWN_LISTENER !== "off") {
     const [c, a] = cmd(["events", "listen", "--output", FILE, "--json"]);
@@ -102,6 +107,7 @@ async function main(): Promise<void> {
   for (;;) {
     try {
       const d = await acp<{ events?: any[] }>(["events", "drain", "--file", FILE, "--limit", "10"]);
+      sellerState.lastDrainAt = new Date().toISOString();
       for (const e of d.events ?? []) await handle(e).catch((err) => console.error("[acp] job", e.jobId, String(err).slice(0, 200)));
     } catch { /* file not created yet */ }
     await new Promise((r) => setTimeout(r, 5000));
