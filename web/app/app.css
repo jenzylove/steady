@@ -167,3 +167,6 @@ table.board pre.logs { max-height: 380px; overflow: auto; }
 .g-note { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
 .g-note p { font-size: 15px; color: var(--ink2); }
 @media (max-width: 640px) { .guard { padding: 18px 16px; } .g-events li { grid-template-columns: 1fr; gap: 2px; } .g-steps li { grid-template-columns: 18px 1fr; } .g-steps li .tag { grid-column: 2; width: fit-content; } }
+/* Very large wallets: a long net worth must wrap or shrink, never push the page sideways on a phone. */
+.r-top > *, .r-total { min-width: 0; }
+.r-total .num-xl { overflow-wrap: anywhere; font-size: clamp(30px, 9vw, 64px); }
