@@ -64,6 +64,8 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 
 ## Telegraph integration
 
+Every wrong answer we paid for is the reason Steady checks them. How votes are counted, and the mistake we fixed on Dec 3 2026: [docs/lessons.md](docs/lessons.md).
+
 | What | Where |
 |---|---|
 | `CRYPTO_PRICE_USD` from three different miners on three different servers near the line; the rescue fires early only if all three agree within 1% and the market price already puts the loan at the line | [src/guard/early.ts](src/guard/early.ts) |
@@ -81,14 +83,6 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 **Mission:** 14, Web3 Native and DeFi.
 
 **Network:** Solana mainnet for every read and simulation. Telegraph payments in test USDC, on Base Sepolia and, for routed questions, on Monad testnet; miner and evaluation material on the Telegraph testnet node (Ethereum Sepolia registry). Steady never holds keys for your wallet. The only transactions it ever sends are the Guard rescue and the depeg swap you signed yourself, and you can cancel them with one signature.
-
-## A mistake we found and fixed, Dec 3 2026
-
-Steady said three independent price miners had to agree before it moved money. The public signals showed otherwise: in the Nov 30 depeg test the three answers came from two miners (Bitstamp twice, Coinbase once), and in the price check before the Nov 30 rescue one miner also answered twice. The rescue itself fired on Steady's own chain read, not on that check.
-
-**Cause:** one question was routed to the top miner and two were pinned to the top two, so the same miner could answer twice. **Fix:** every price that can move money now comes from three different miners on three different servers, with spares when one fails, and the cards name them ([src/telegraph/client.ts](src/telegraph/client.ts), [test](src/telegraph/quorum.test.ts)). Different servers do not prove different data: two miners can still read the same exchange.
-
-**If you build on Telegraph:** compare the miner id on every answer before you count votes. Look one up with `curl https://devnode.telegraphprotocol.com/engine/v1/signal/<signal hash>`.
 
 ## Public updates
 
@@ -140,6 +134,9 @@ Error cases: a non Solana address returns 400; more than the free daily runs ret
 The web app is in [web/](web/) (`cd web && npm install && npm run dev`, set `NEXT_PUBLIC_API_URL`). The miner runs with `npm run miner`, the bot with `npm run bot`.
 
 ## For builders
+
+- **Start here:** [buy your first Telegraph answer and check who gave it](docs/tutorial.md). 10 minutes, 1 cent of test money. Then [tell us what you got](https://github.com/jenzylove/steady/issues/new?template=reproduction.md).
+- **What we got wrong, and the fixes:** [lessons from building on Telegraph](docs/lessons.md), including a vote count that let one miner answer twice.
 
 - **Use the miner from your app:** ask Telegraph for `LIQUIDITY_DEPTH_VERIFY_GENERAL` with `{"pool": "Orca SOL/USDC", "chain": "solana"}`, or call it directly: `curl "https://steady-miner-production.up.railway.app/liquidity?pool=Orca%20SOL/USDC&chain=solana"`.
 - **Check a transaction before your users sign it:** `POST /presign` with `{wallet, transaction}` (base64) returns `ok`, `caution` or `block` with reasons.
