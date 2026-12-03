@@ -16,7 +16,7 @@ Steady guards Solana loans. You sign a rescue in Phantom today; Steady holds the
 <p align="center">
 <img alt="Telegraph Season II" src="https://img.shields.io/badge/Telegraph-Season%20II-c6f432">
 <img alt="Solana mainnet reads" src="https://img.shields.io/badge/Solana-mainnet%20reads-14F195">
-<img alt="tests" src="https://img.shields.io/badge/tests-163%20passing-informational">
+<img alt="tests" src="https://img.shields.io/badge/tests-168%20passing-informational">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-lightgrey">
 </p>
 
@@ -41,7 +41,7 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 
 | Path | What you see | Sign in | Time |
 |---|---|---|---|
-| [Arm a guard](https://steady.jdollar.site/app) | Connect Phantom on a wallet with a Kamino loan, pick a line, sign the rescue once. Steady checks every 45 seconds and sends it at the line | Phantom | 3 min |
+| [Arm a guard](https://steady.jdollar.site/app) | Connect Phantom on a wallet with a Kamino or marginfi loan, pick a line, sign the rescue once. Steady checks every 45 seconds and sends it at the line | Phantom | 3 min |
 | [Open the sample wallet](https://steady.jdollar.site/app?wallet=44tDHrCk3yr91ruoGk9VZMHJoKDjviuHAXZrwYBfsCaS) | A real Kamino JLP loan about 12% from liquidation, the Telegraph answers bought for it, and **Prepare fix**: a repay with collateral built and simulated on mainnet | none | 1 min |
 | [Paste your own wallet](https://steady.jdollar.site/app) | The same read on any Solana address | none | 1 min |
 | [Put idle SOL to work](https://steady.jdollar.site/app) | On a wallet with more than 0.22 SOL: the staking pool Steady would pick, what it really paid on chain, the miner answers it threw out, and a swap simulated on mainnet | none to see it, Phantom to stake | 1 min |
@@ -52,7 +52,8 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 
 ## What it does
 
-0. **Guards the loan.** For a Kamino loan, Steady builds a repay with collateral (flash borrow, sell part of the collateral, repay) sized to still cover the debt after the collateral falls to your line. You sign it once with a durable nonce, so it stays valid until it is used or you cancel. Steady checks the loan every 45 seconds and sends exactly those signed bytes at the line. Cancel closes the nonce account, which kills the signed rescue for good. Code: [src/guard/](src/guard/).
+0. **Guards the loan, on Kamino and marginfi.** For Kamino, Steady builds a repay with collateral (flash borrow, sell part of the collateral, repay) sized to still cover the debt after the collateral falls to your line. You sign it once with a durable nonce, so it stays valid until it is used or you cancel. Steady checks the loan every 45 seconds and sends exactly those signed bytes at the line. Cancel closes the nonce account, which kills the signed rescue for good. Code: [src/guard/](src/guard/).
+   **marginfi, added Dec 3 2026:** one transaction opens marginfi's flash loan, takes out part of the collateral, swaps it, repays the debt and closes the flash loan, where marginfi checks the account itself. Run without sending on 15 real marginfi loans, it passed on all 12 whose wallets had SOL to pay the network fee. A marginfi Guard has not fired with real money yet; the Nov 30 rescue was on Kamino. Guard acts only on the health marginfi computes fresh, never on its stored prices.
 1. **Reads the whole wallet from mainnet.** Tokens, staked SOL and LSTs, loans on Kamino, marginfi and Save, LP on Orca, Raydium and Meteora, perps on Drift and Jupiter. Every loan shows Steady's own health next to the number the protocol reports, so you can see they agree.
 2. **Buys what the chain cannot know.** News about each protocol the wallet uses, sanctions screening for recipients, and supply rates, paid per answer through Telegraph with x402. Code judges every answer, and the ones that do not hold up are shown struck out with the reason.
 3. **Builds the fix.** For the sample loan, Steady uses Kamino's SDK to flash borrow, repay the USDT, withdraw JLP and swap it back in one transaction, so no spare tokens are needed. It runs on mainnet first without sending, then Phantom asks you to approve.
@@ -107,7 +108,7 @@ Requires Node 22+, a Helius key, and an EVM key holding a little Base Sepolia te
 git clone https://github.com/jenzylove/steady && cd steady
 npm install          # on Windows add --force (one optional dependency is Linux only)
 cp .env.example .env # fill HELIUS_API_KEY, TELEGRAPH_PAYER_KEY, MEMO_SIGNER_KEY
-npm test             # 163 tests, live tests skipped
+npm test             # 168 tests, live tests skipped
 npm run api          # http://localhost:8788
 ```
 
@@ -142,7 +143,7 @@ The web app is in [web/](web/) (`cd web && npm install && npm run dev`, set `NEX
 
 **What does it do today?** Everything above is live on mainnet reads. Telegraph answers cost $0.01 to $0.02 each in test USDC, with up to a few per wallet check; a small wallet takes 10 to 30 seconds, a very large one can take over a minute.
 
-**Why would someone adopt it?** Because it saves the position, not just reports it. Before production: real USDC payments on Telegraph mainnet, deposit builders for marginfi and Save, and a paid plan for continuous watching.
+**Why would someone adopt it?** Because it saves the position, not just reports it. Before production: real USDC payments on Telegraph mainnet, deposit builders for marginfi and Save, rescues for Save loans, and a paid plan for continuous watching.
 
 **How can someone try it?** Open the sample wallet or paste your own at [steady.jdollar.site](https://steady.jdollar.site), or start [@steadysol_bot](https://t.me/steadysol_bot). Maintained by [@jenzylove](https://github.com/jenzylove).
 

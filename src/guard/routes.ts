@@ -4,11 +4,10 @@ import { askQuery } from "../telegraph/client.js";
 import { STABLES, stableBalance, armDepeg, findDepeg, loadDepegs, prepareDepeg, saveDepegs, tickDepeg, type DepegGuard } from "./depeg.js";
 import type { AdapterContext } from "../engine/types.js";
 import { isAddress } from "../presign/check.js";
-import { healthFactor } from "../engine/risk/health.js";
 import { bump } from "../stats/counters.js";
 import { sign } from "../memo/memo.js";
 import {
-  arm, findGuard, loadGuards, nonceAddress, nonceCloseTx, prepare, readKaminoLoan, readNonce, rpcFireDeps, saveGuards, tick, type Guard,
+  arm, findGuard, loadGuards, nonceAddress, nonceCloseTx, prepare, readGuardLoan, guardHealth, readNonce, rpcFireDeps, saveGuards, tick, type Guard,
 } from "./guard.js";
 import { ASK_EVERY_MS, decideEarly } from "./early.js";
 
@@ -131,9 +130,9 @@ export function startGuardJobs(ctx: AdapterContext, everyMs = 45_000): void {
   const early = async (g: Guard, h: number): Promise<string | null> => {
     const k = `${g.wallet}:${g.obligation}`;
     if (Date.now() - (lastAsk.get(k) ?? 0) < ASK_EVERY_MS) return null;
-    const { loan } = await readKaminoLoan(ctx, g.wallet, g.obligation);
+    const { loan } = await readGuardLoan(ctx, g);
     if (!loan) return null;
-    const d = await decideEarly(loan, healthFactor(loan), g.line);
+    const d = await decideEarly(loan, guardHealth(loan), g.line);
     if (d.checks.length) {
       lastAsk.set(k, Date.now()); bump("guardPriceChecks");
       g.lastEarly = { at: new Date().toISOString(), chainHealth: h, projected: d.projected, fire: d.fire, costUsd: d.costUsd, checks: d.checks };

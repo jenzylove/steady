@@ -1,4 +1,4 @@
-// Steady Guard: the owner signs one rescue for a Kamino loan in advance (durable nonce, so it does not expire), and
+// Steady Guard: the owner signs one rescue for a Kamino or marginfi loan in advance (durable nonce, so it does not expire), and
 // Steady sends that exact signed transaction when the loan's health falls to the owner's line. Steady never holds a key:
 // it can only send the bytes the owner signed, and those bytes only repay the owner's own debt from the loan's own
 // collateral. Closing the nonce account (one signature) cancels the rescue for good.
@@ -12,7 +12,9 @@ import {
 import type { AdapterContext, LoanAccount, Position } from "../engine/types.js";
 import { healthFactor } from "../engine/risk/health.js";
 import { kaminoAdapter } from "../engine/adapters/kamino.js";
-import { kaminoRepay } from "../fix/kamino-sdk.js";
+import { marginfiAdapter } from "../engine/adapters/marginfi.js";
+import { kaminoRepay, RESCUE_DEXES } from "../fix/kamino-sdk.js";
+import { marginfiRepay } from "../fix/marginfi.js";
 
 export const GUARD_SEED = "steady-guard";
 export const GUARD_FILE = process.env.GUARD_PATH ?? resolve(process.cwd(), "data", "guards.json");
@@ -26,6 +28,8 @@ export interface GuardEvent { at: string; kind: "armed" | "fired" | "failed" | "
 export interface Guard {
   wallet: string;
   obligation: string;
+  /** Missing on guards made before Dec 3 2026, which are all Kamino. */
+  protocol?: "kamino" | "marginfi" | undefined;
   line: number;
   repay: { amount: number; symbol: string; mint: string; reserve: string };
   collateral: { symbol: string; mint: string };
@@ -117,7 +121,7 @@ export async function nonceCloseTx(ctx: AdapterContext, wallet: string): Promise
  * At the line, liquidation weighted collateral equals line x weighted debt. Selling collateral worth V to repay V of debt
  * removes V x lt from the top and V x bf from the bottom: (line*D - V*lt) / (D - V*bf) = target.
  */
-export function rescueSize(loan: LoanAccount, line: number, target = TARGET_HEALTH) {
+export function rescueSize(loan: LoanAccount, line: number, target = TARGET_HEALTH, health?: number) {
   const coll = [...loan.collaterals].sort((a, b) => b.usd - a.usd)[0];
   const debt = [...loan.borrows].sort((a, b) => b.usd - a.usd)[0];
   if (!coll || !debt) throw new Error("loan needs collateral and debt");
@@ -126,7 +130,7 @@ export function rescueSize(loan: LoanAccount, line: number, target = TARGET_HEAL
   let usd = (D * (target - line)) / (target * bf - lt);
   usd = Math.min(Math.max(usd, 0), debt.usd * 0.9);
   const amount = +(usd / (debt.usd / debt.amount)).toFixed(6);
-  const h = healthFactor(loan);
+  const h = health ?? healthFactor(loan);
   // How far the collateral must fall (debt fixed) for health to reach the line, plus a buffer for gaps between checks.
   const atDropPct = Math.min(Math.max(1 - line / h, 0) + GAP_BUFFER, 0.5);
   return { coll, debt, amount, usd, atDropPct, health: h };
@@ -155,6 +159,22 @@ export async function readKaminoLoan(ctx: AdapterContext, wallet: string, obliga
   return { loan: r.loans.find((l) => l.account === obligation), positions: r.positions };
 }
 
+export async function readMarginfiLoan(ctx: AdapterContext, wallet: string, account: string): Promise<{ loan: LoanAccount | undefined; positions: Position[] }> {
+  const r = await marginfiAdapter.read(wallet, ctx);
+  return { loan: r.loans.find((l) => l.account === account), positions: r.positions };
+}
+
+export const readGuardLoan = (ctx: AdapterContext, g: Pick<Guard, "wallet" | "obligation" | "protocol">) =>
+  (g.protocol === "marginfi" ? readMarginfiLoan : readKaminoLoan)(ctx, g.wallet, g.obligation);
+
+/** Health a guard may act on. marginfi's stored prices can be hours old, so only the health marginfi computes fresh counts. */
+export function guardHealth(loan: LoanAccount): number {
+  if (loan.protocol !== "marginfi") return healthFactor(loan);
+  const h = loan.protocolReported?.healthFactor;
+  if (h === undefined) throw new Error("marginfi did not return a fresh health");
+  return h;
+}
+
 export type PrepareResult =
   | { step: "create-nonce"; transaction: string; nonceAccount: string; note: string }
   | { step: "sign-rescue"; transaction: string; guard: Guard };
@@ -165,22 +185,28 @@ export async function prepare(ctx: AdapterContext, wallet: string, obligation: s
   const nonce = await readNonce(ctx, nonceAccount);
   if (!nonce) return { step: "create-nonce", transaction: await nonceCreateTx(ctx, wallet), nonceAccount, note: "Creates the guard's nonce account (about 0.0015 SOL rent, returned when you cancel). Sign and send this first." };
   if (nonce.authority !== wallet) throw new Error("the guard nonce account is controlled by another key");
-  const { loan, positions } = await readKaminoLoan(ctx, wallet, obligation);
-  if (!loan) throw new Error("no Kamino loan with that obligation in this wallet");
-  const s = rescueSize(loan, line);
+  let { loan, positions } = await readKaminoLoan(ctx, wallet, obligation);
+  if (!loan) ({ loan, positions } = await readMarginfiLoan(ctx, wallet, obligation));
+  if (!loan) throw new Error("no Kamino or marginfi loan with that account in this wallet");
+  const marginfi = loan.protocol === "marginfi";
+  const s = rescueSize(loan, line, TARGET_HEALTH, guardHealth(loan));
+  if (!(s.usd > 0)) throw new Error(`pick a line below ${TARGET_HEALTH}, the health a rescue brings the loan back to`);
   if (s.health <= line) throw new Error(`health is already ${s.health.toFixed(3)}, at or below the line; use the fix now instead`);
   const debtPos = positions.find((p) => p.account === obligation && p.kind === "borrow" && p.mint === s.debt.mint);
-  if (!debtPos?.extra?.reserve) throw new Error("debt reserve not found in this read");
-  const k = await kaminoRepay(ctx, wallet, obligation, debtPos.extra.reserve as string, s.debt.mint, s.debt.symbol, s.amount, positions, {
-    atDropPct: s.atDropPct, forceCollateral: true, nonce: { account: nonceAccount, authority: wallet, value: nonce.value },
-  });
+  if (!marginfi && !debtPos?.extra?.reserve) throw new Error("debt reserve not found in this read");
+  const opts = { atDropPct: s.atDropPct, forceCollateral: true, nonce: { account: nonceAccount, authority: wallet, value: nonce.value } };
+  const reserve = String((marginfi ? debtPos?.extra?.bank : debtPos?.extra?.reserve) ?? "");
+  const k: { transaction?: string; unsupported?: string; pays?: number } = marginfi
+    ? await marginfiRepay(ctx, wallet, obligation, s.debt.mint, s.debt.symbol, s.amount, positions, { ...opts, dexes: RESCUE_DEXES })
+    : await kaminoRepay(ctx, wallet, obligation, reserve, s.debt.mint, s.debt.symbol, s.amount, positions, opts);
+  const pays = k.pays ?? s.amount;
   if (!k.transaction) throw new Error(`the rescue could not be built: ${k.unsupported ?? "unknown"}`);
   const guard: Guard = {
-    wallet, obligation, line,
-    repay: { amount: s.amount, symbol: s.debt.symbol, mint: s.debt.mint, reserve: debtPos.extra.reserve as string },
+    wallet, obligation, protocol: marginfi ? "marginfi" : "kamino", line,
+    repay: { amount: pays, symbol: s.debt.symbol, mint: s.debt.mint, reserve },
     collateral: { symbol: s.coll.symbol, mint: s.coll.mint },
     atDropPct: s.atDropPct, nonceAccount, nonceValue: nonce.value, preparedMessage: messageHash(k.transaction),
-    summary: `When health falls to ${line}, Steady sends this rescue: it sells ${s.coll.symbol} from the loan to repay ${+s.amount.toFixed(4)} ${s.debt.symbol}, sized to cover a ${(s.atDropPct * 100).toFixed(1)}% fall in ${s.coll.symbol}, bringing health back near ${TARGET_HEALTH}.`,
+    summary: `When health falls to ${line}, Steady sends this rescue: it sells ${s.coll.symbol} from the loan to repay ${+pays.toFixed(4)} ${s.debt.symbol}, sized to cover a ${(s.atDropPct * 100).toFixed(1)}% fall in ${s.coll.symbol}, bringing health back near ${TARGET_HEALTH}${pays > s.amount * 1.01 ? " or higher" : ""}.`,
     status: "prepared", createdAt: new Date().toISOString(), lastHealth: s.health, events: [],
   };
   // Never touch an armed guard here: prepare is unauthenticated. Only an unsigned draft is replaced; an armed guard is replaced in arm(), after the owner signs.
@@ -242,7 +268,7 @@ export async function tick(ctx: AdapterContext, gs: Guard[], deps: FireDeps, ear
   for (const g of gs.filter((x) => (x.status === "armed" || misread(x)) && x.signedTx)) {
     const now = new Date();
     try {
-      const h0 = deps.health ? await deps.health(g) : await readKaminoLoan(ctx, g.wallet, g.obligation).then(({ loan }) => (loan && loan.borrows.length ? healthFactor(loan) : null));
+      const h0 = deps.health ? await deps.health(g) : await readGuardLoan(ctx, g).then(({ loan }) => (loan && loan.borrows.length ? guardHealth(loan) : null));
       if (h0 === null) {
         if (g.status !== "armed") continue;
         g.missedReads = (g.missedReads ?? 0) + 1;

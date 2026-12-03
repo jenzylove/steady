@@ -71,6 +71,9 @@ export interface MarginfiBank {
   liabilityShareValue: number;
   assetWeightMaint: number;
   liabilityWeightMaint: number;
+  /** Stricter weights marginfi applies when a flash loan closes. */
+  assetWeightInit: number;
+  liabilityWeightInit: number;
   priceUsd: number;
   priceTimestamp: number;
   /** e-mode tag of this bank as collateral (0 = none) */
@@ -110,6 +113,8 @@ export function decodeBank(address: string, b: Buffer): MarginfiBank {
     decimals: b[40] ?? 0,
     assetShareValue: i80f48(b, 80),
     liabilityShareValue: i80f48(b, 96),
+    assetWeightInit: i80f48(b, 296),
+    liabilityWeightInit: i80f48(b, 328),
     assetWeightMaint: i80f48(b, 312),
     liabilityWeightMaint: i80f48(b, 344),
     priceUsd: i80f48(b, 1408),

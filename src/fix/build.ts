@@ -5,6 +5,7 @@ import { createRevokeInstruction, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from
 import type { AdapterContext, Position } from "../engine/types.js";
 import type { FixSpec } from "../engine/advice/types.js";
 import { kaminoRepay, kaminoWithdraw } from "./kamino-sdk.js";
+import { marginfiRepay } from "./marginfi.js";
 import { readPools } from "../engine/staking.js";
 import { SOL_MINT } from "../engine/adapters/lib.js";
 
@@ -54,6 +55,13 @@ export async function buildFix(ctx: AdapterContext, wallet: string, fix: FixSpec
         : await kaminoWithdraw(ctx, wallet, fix.account, reserve, leg.symbol ?? "tokens", fix.amount, positions);
       if (!k.transaction) return { fix, builder: `kamino sdk ${k.route}`, unsupported: k.unsupported };
       return { fix, builder: `kamino sdk ${k.route}`, summary: k.summary, transaction: k.transaction, simulation: await simulate(ctx, k.transaction) };
+    }
+    if (fix.protocol === "marginfi" && fix.action === "repay" && fix.account && fix.mintIn) {
+      const leg = positions.find((p) => p.protocol === "marginfi" && p.account === fix.account && p.mint === fix.mintIn && p.kind === "borrow");
+      if (!leg) return { fix, builder: "marginfi", unsupported: "this loan was not found in this read" };
+      const m = await marginfiRepay(ctx, wallet, fix.account, fix.mintIn, leg.symbol ?? "tokens", fix.amount, positions);
+      if (!m.transaction) return { fix, builder: `marginfi ${m.route}`, unsupported: m.unsupported };
+      return { fix, builder: `marginfi ${m.route}`, summary: m.summary, transaction: m.transaction, simulation: await simulate(ctx, m.transaction) };
     }
     if (fix.protocol === "kamino" && fix.action === "deposit" && fix.mintIn) {
       const reserve = await kaminoReserveFor(ctx, fix.mintIn);

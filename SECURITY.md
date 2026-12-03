@@ -4,7 +4,7 @@
 
 - Steady reads public Solana state. It never asks for a seed phrase or private key and never holds one for your wallet.
 - A prepared fix is an unsigned transaction. Only Phantom, with your approval, can sign and send it. Steady simulates it on mainnet first and turns signing off when the simulation fails.
-- Every fix touches only the programs it names (for the Kamino repay: Kamino Lend, Jupiter, Associated Token and Compute Budget), and the wallet is its only signer.
+- Every fix touches only the programs it names (for a loan repay: Kamino Lend or marginfi, Jupiter and the exchanges its route uses, Associated Token and Compute Budget), and the wallet is its only signer.
 
 ## Signed memos
 

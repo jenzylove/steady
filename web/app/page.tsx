@@ -59,7 +59,7 @@ export default function Home() {
           <div className="trio">
             <Reveal className="trio-i">
               <span className="kicker">You pick the line</span>
-              <p className="ink2" style={{ marginTop: 10 }}>Choose the health at which a Kamino loan gets rescued. You sign the rescue once in Phantom, and Phantom does not send it.</p>
+              <p className="ink2" style={{ marginTop: 10 }}>Choose the health at which a Kamino or marginfi loan gets rescued. You sign the rescue once in Phantom, and Phantom does not send it.</p>
             </Reveal>
             <Reveal className="trio-i" delay={120}>
               <span className="kicker">Steady watches</span>

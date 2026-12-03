@@ -27,6 +27,7 @@ function plainError(err: string): string {
 /** True when the API has a builder for this fix (see src/fix/build.ts). Others are shown as advice only. */
 export function hasBuilder(fix: FixSpec): boolean {
   if (fix.protocol === "kamino" && (fix.action === "repay" || fix.action === "withdraw" || fix.action === "deposit")) return true;
+  if (fix.protocol === "marginfi" && fix.action === "repay" && !!fix.account && !!fix.mintIn) return true;
   if (fix.action === "revoke" && !!fix.account) return true;
   if (fix.action === "swap" && !!fix.mintIn && !!fix.mintOut) return true;
   return false;
