@@ -44,7 +44,7 @@ On Oct 10 2025 about $19B of leveraged positions were wiped out in hours, $1.7B 
 | [Arm a guard](https://steady.jdollar.site/app) | Connect Phantom on a wallet with a Kamino or marginfi loan, pick a line, sign the rescue once. Steady checks every 45 seconds and sends it at the line | Phantom | 3 min |
 | [Open the sample wallet](https://steady.jdollar.site/app?wallet=44tDHrCk3yr91ruoGk9VZMHJoKDjviuHAXZrwYBfsCaS) | A real Kamino JLP loan about 12% from liquidation, the Telegraph answers bought for it, and **Prepare fix**: a repay with collateral built and simulated on mainnet | none | 1 min |
 | [Paste your own wallet](https://steady.jdollar.site/app) | The same read on any Solana address | none | 1 min |
-| [Put idle SOL to work](https://steady.jdollar.site/app) | On a wallet with more than 0.22 SOL: the staking pool Steady would pick, what it really paid on chain, the miner answers it threw out, and a swap simulated on mainnet | none to see it, Phantom to stake | 1 min |
+| [Put idle SOL to work](https://steady.jdollar.site/app) | On a wallet with more than 0.22 SOL: the staking pool Steady would pick, what it really paid on chain, the miner answers it threw out, and a swap tested on live mainnet, ready to sign | none to see it, Phantom to stake | 1 min |
 | [Check a transaction](https://steady.jdollar.site/check) | Steady simulates a transaction before you sign and blocks takeovers, hidden approvals and lookalike addresses | none | 1 min |
 | [Proof](https://steady.jdollar.site/proof) | The forward prediction ledger against a blind frontier model, signed calls that settle from chain reads | none | 2 min |
 | [Miner](https://steady.jdollar.site/miner) | Steady's own Telegraph miner answering pool depth from the vaults (Orca, Raydium, Meteora, Byreal, BisonFi, Scorch, Manifest) | none | 1 min |
@@ -101,7 +101,7 @@ Steady is a Telegraph Hackathon Season II entry, competing for prizes.
 | Loan health matches the protocol | Kamino and marginfi readers compared with each protocol's own numbers, recorded fixtures in [src/engine/__fixtures__](src/engine/__fixtures__) |
 | A single miner answer is not safe to act on | A paid miner answered $3,500,000 for Orca SOL/USDC (`Czfq3x…u44zE`) on Nov 25 2026. Read on Nov 27 2026, the vaults hold about $18M. Steady's own miner reads the vaults. |
 | Calls are made before the outcome | Signed predictions since Nov 26 2026, a new batch each day, settled from chain reads, each next to a frontier model asked twice: blind, and with the same numbers. On yes or no calls the model is ahead of Steady, and the page says so ([/proof](https://steady.jdollar.site/proof), `GET /ledger`) |
-| Fixes would land | Every prepared transaction is simulated on mainnet before you see it |
+| Fixes would land | Every prepared transaction is test run on live mainnet before you can sign it |
 | Takeovers are caught | Unit tests on real instruction bytes ([src/presign/check.test.ts](src/presign/check.test.ts)) and a live probe ([scripts/probe-audit.ts](scripts/probe-audit.ts)) |
 
 ## Run it

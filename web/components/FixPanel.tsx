@@ -88,7 +88,7 @@ export default function FixPanel({ wallet, fix, adviceMemo }: { wallet: string; 
         {!buildable && <span className="tag">Advice only</span>}
         {buildable && state !== "built" && (
           <button className="btn" onClick={prepare} disabled={state === "building"}>
-            <span className="bub" /> {state === "building" ? "Building and simulating" : state === "error" ? "Try again" : `Prepare fix`}
+            <span className="bub" /> {state === "building" ? "Building and testing" : state === "error" ? "Try again" : `Prepare fix`}
           </button>
         )}
       </div>
@@ -102,11 +102,11 @@ export default function FixPanel({ wallet, fix, adviceMemo }: { wallet: string; 
           {built.unsupported ? (
             <p><span className="tag warn">Not built</span> Steady could not prepare this one: {built.unsupported}</p>
           ) : sim?.ok ? (
-            <p style={{ fontSize: 18 }}><span className="tag solid">Simulated</span> Run on Solana mainnet just now without sending: <strong>it would succeed.</strong>{sim.unitsConsumed ? <span className="mute mono" style={{ fontSize: 13 }}> {sim.unitsConsumed.toLocaleString("en-US")} compute units</span> : null}</p>
+            <p style={{ fontSize: 18 }}><span className="tag solid">Ready to sign</span> Steady just tested this exact transaction on live Solana: <strong>it would succeed.</strong>{sim.unitsConsumed ? <span className="mute mono" style={{ fontSize: 13 }}> {sim.unitsConsumed.toLocaleString("en-US")} compute units</span> : null}</p>
           ) : sim ? (
             <p style={{ fontSize: 18 }}><span className="tag risk">Would fail</span> Run on mainnet just now: it would not go through, because {plainError(sim.err ?? "of an unknown error")}.</p>
           ) : (
-            <p className="mute">Built, but no simulation came back.</p>
+            <p className="mute">Built, but the test result did not come back.</p>
           )}
 
           {built.summary && !built.unsupported && <p style={{ fontSize: 16, marginTop: 8 }}>{built.summary}</p>}
@@ -128,7 +128,7 @@ export default function FixPanel({ wallet, fix, adviceMemo }: { wallet: string; 
                     <span className="bub" /> {signing ? "Waiting for Phantom" : !w.connected ? (w.installed ? "Connect Phantom to sign" : "Get Phantom to sign") : "Sign in Phantom"}
                   </button>
                   <span className="mute" style={{ fontSize: 14 }}>
-                    {!sim?.ok ? "Signing is off because the simulation says it would fail." : "Phantom shows you the transaction to approve. Nothing moves until you do."}
+                    {!sim?.ok ? "Signing is off because the test says it would fail." : "Phantom shows you the transaction to approve. Nothing moves until you do."}
                   </span>
                 </>
               )}

@@ -8,7 +8,7 @@ const STEPS = [
   { at: 1, label: "Found", line: "A Kamino loan: $61.92 borrowed against $82.77 of JLP", pos: 0.3, health: 1.14 },
   { at: 2, label: "Measured", line: "It liquidates if JLP falls to $3.20. That is 12% away.", pos: 0.3, health: 1.14 },
   { at: 3, label: "Checked", line: "Kamino shows the same health. A miner's news answer was not exact, so it was struck out.", pos: 0.3, health: 1.14 },
-  { at: 4, label: "Fixed", line: "Repay 15.04 USDT. Simulated on mainnet, then signed in Phantom.", pos: 0.84, health: 1.5 },
+  { at: 4, label: "Fixed", line: "Repay 15.04 USDT. Tested on mainnet, then signed in Phantom.", pos: 0.84, health: 1.5 },
 ];
 
 export default function HeroDemo() {

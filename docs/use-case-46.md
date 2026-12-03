@@ -1,6 +1,6 @@
 # Use case #46, Institutional Staking Allocation Intelligence (P2P.org)
 
-**Try it:** open [steady.jdollar.site/app](https://steady.jdollar.site/app) with any Solana wallet that holds more than 1.03 SOL. No sign in. Look for "SOL is idle" and "Or stake it directly with P2P.org's validator", then press **Prepare fix** on either. Both are run on mainnet without sending.
+**Try it:** open [steady.jdollar.site/app](https://steady.jdollar.site/app) with any Solana wallet that holds more than 1.03 SOL. No sign in. Look for "SOL is idle" and "Or stake it directly with P2P.org's validator", then press **Prepare fix** on either. Steady tests the exact transaction on live Solana, then you can sign it.
 
 | What the brief asks for | What Steady does today | Where |
 |---|---|---|
@@ -23,4 +23,7 @@ P2P.org runs Solana validators. Steady reads their main one, `FKsC411dik9ktS6xPA
 - P2P.org is not a partner and has not reviewed this. Steady does not use P2P.org's API, which needs a token they issue by email.
 - Solana only. The brief asks for several networks.
 - Telegraph's miners confirm the staking token rates. They do not confirm P2P.org's validator: that number is Steady's own chain read.
-- Both stakes have been simulated on mainnet. No real stake has been signed yet.
+
+## Status
+
+Live on Solana mainnet. Anyone can prepare either stake with their own wallet and sign it in Phantom. Before the sign button appears, Steady test runs that exact transaction on live Solana. As of Dec 3 2026 that test passes for both; the first owner signed stake will be linked here.
