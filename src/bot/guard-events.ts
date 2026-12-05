@@ -20,6 +20,9 @@ export function formatGuardEvent(e: GuardEventRow, site = "https://steady.jdolla
   const lines = [`<b>${title}</b> for wallet <code>${short(e.wallet)}</code> (line ${e.depeg ? "$" : ""}${e.line})`, esc(e.note)];
   if (e.signature) lines.push(`<a href="https://solscan.io/tx/${e.signature}">See it on Solscan</a>`);
   if (e.kind === "stale" || e.kind === "failed") lines.push(`<a href="${site}/app?wallet=${e.wallet}">Open the fix now</a>`);
+  // A Guard is one signed transaction: once it fires, the loan is not guarded until the owner signs a new one.
+  if (e.kind === "fired" && !e.depeg) lines.push(`🛡 <b>This Guard is used up</b>, so the loan is not guarded now. <a href="${site}/app?wallet=${e.wallet}">Arm a new one</a> so the next drop is covered too.`);
+  if (e.kind === "fired" && e.depeg) lines.push(`<a href="${site}/app?wallet=${e.wallet}">Guard your stablecoins again</a>`);
   return lines.join("\n");
 }
 

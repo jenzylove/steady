@@ -96,3 +96,25 @@ describe("guard events in Telegram", () => {
     expect(t).toContain("rescued your loan"); expect(t).toContain("solscan.io/tx/SIG");
   });
 });
+
+describe("a loan with no armed Guard", () => {
+  const loan = (account: string, title = "kamino loan liquidates if SOL falls to $40 (12% away)") =>
+    ({ id: `risk:liquidation_near:${account}`, kind: "risk", code: "liquidation_near", severity: "high", title, numbers: { health: 1.1 }, sources: [], evidence: [] }) as any;
+  it("says so, with a link to arm one", async () => {
+    const { formatAlert } = await import("./report.js");
+    const msg = formatAlert("Wallet111111111111111111111111111111111111", [loan("A1")], new Set());
+    expect(msg).toContain("Not guarded.");
+    expect(msg).toContain("Arm a Guard");
+  });
+  it("stays quiet when the loan is guarded, when Steady cannot guard it, or when the guards could not be read", async () => {
+    const { formatAlert } = await import("./report.js");
+    expect(formatAlert("W", [loan("A1")], new Set(["A1"]))).not.toContain("Not guarded");
+    expect(formatAlert("W", [loan("A1", "save loan liquidates if SOL falls to $40")], new Set())).not.toContain("Not guarded");
+    expect(formatAlert("W", [loan("A1")], undefined)).not.toContain("Not guarded");
+  });
+  it("tells the owner a fired Guard is used up", async () => {
+    const { formatGuardEvent } = await import("./guard-events.js");
+    expect(formatGuardEvent({ wallet: "W1234567", obligation: "A1", line: 1.2, at: "x", kind: "fired", note: "health 1.18 reached the line" })).toContain("This Guard is used up");
+    expect(formatGuardEvent({ wallet: "W1234567", obligation: "A1", line: 1.2, at: "x", kind: "armed", note: "armed" })).not.toContain("used up");
+  });
+});

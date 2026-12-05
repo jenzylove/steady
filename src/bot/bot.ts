@@ -2,7 +2,18 @@
 import { advise } from "../engine/advice/advise.js";
 import type { Advice } from "../engine/advice/types.js";
 import type { AdapterContext } from "../engine/types.js";
-import { formatAlert, formatReport } from "./report.js";
+import { formatAlert, formatReport, type Guarded } from "./report.js";
+
+const API = process.env.STEADY_API_URL ?? "https://steady-api-production-df2c081e.up.railway.app";
+/** Loan accounts with a Guard armed right now, from the Steady API. Undefined when it cannot be read, so no "not guarded" line is guessed. */
+export async function guardedLoans(wallet: string, f: typeof fetch = fetch): Promise<Guarded | undefined> {
+  try {
+    const r = await f(`${API}/guard?wallet=${encodeURIComponent(wallet)}`, { signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) return undefined;
+    const j = (await r.json()) as { guards?: { obligation: string; status: string }[] };
+    return new Set((j.guards ?? []).filter((g) => g.status === "armed").map((g) => g.obligation));
+  } catch { return undefined; }
+}
 import { bump, mark } from "../stats/counters.js";
 import { startGuardRelay } from "./guard-events.js";
 import { addWallet, diffFindings, isAlertable, loadWatch, removeWallet, saveWatch, type WatchState } from "./watch.js";
@@ -51,7 +62,7 @@ export function allowCheck(chat: string, now = new Date()): boolean {
   e.n += 1; return e.n <= CHECKS_PER_DAY;
 }
 
-export interface BotDeps { tg: Tg; ctx: AdapterContext; state: WatchState; save: () => void; run?: (w: string, o?: { telegraph?: boolean }) => Promise<Advice> }
+export interface BotDeps { tg: Tg; ctx: AdapterContext; state: WatchState; save: () => void; run?: (w: string, o?: { telegraph?: boolean }) => Promise<Advice>; guards?: (wallet: string) => Promise<Guarded | undefined> }
 
 export async function handleText(d: BotDeps, chat: string, text: string): Promise<void> {
   const run = d.run ?? ((w, o) => advise(w, d.ctx, o));
@@ -64,7 +75,7 @@ export async function handleText(d: BotDeps, chat: string, text: string): Promis
     if (!isSolanaAddress(addr)) { await d.tg.send(chat, "That is not a Solana address."); return; }
     if (!allowCheck(chat)) { await d.tg.send(chat, `That is ${CHECKS_PER_DAY} one off checks today, the daily limit. Wallets you watch are still checked on schedule.`); return; }
     await d.tg.send(chat, "Reading the wallet, one moment.");
-    try { await d.tg.send(chat, formatReport(await run(addr))); }
+    try { const a = await run(addr); await d.tg.send(chat, formatReport(a, { guarded: await (d.guards ?? guardedLoans)(addr) })); }
     catch (e) { await d.tg.send(chat, "Could not read that wallet right now. Try again in a minute."); console.error("advise failed", String(e).slice(0, 120)); }
   };
   // t.me/steadysol_bot?start=<wallet> arrives as "/start <wallet>": treat it as /watch <wallet>.
@@ -89,7 +100,7 @@ export async function handleText(d: BotDeps, chat: string, text: string): Promis
       const a = await run(arg);
       const w = d.state[chat]?.find((x) => x.address === arg);
       if (w) { w.seen = diffFindings({}, a.findings).seen; d.save(); } // baseline so the first heartbeat does not repeat this report
-      await d.tg.send(chat, formatReport(a));
+      await d.tg.send(chat, formatReport(a, { guarded: await (d.guards ?? guardedLoans)(arg) }));
     } catch (e) { await d.tg.send(chat, "Could not read that wallet right now. I will keep trying."); console.error("advise failed", String(e).slice(0, 120)); }
     return;
   }
@@ -115,7 +126,7 @@ export async function heartbeat(d: BotDeps): Promise<void> {
         const diff = diffFindings(w.seen, a.findings);
         w.seen = diff.seen;
         d.save();
-        if (diff.alerts.length) await d.tg.send(chat, formatAlert(w.address, diff.alerts));
+        if (diff.alerts.length) await d.tg.send(chat, formatAlert(w.address, diff.alerts, await (d.guards ?? guardedLoans)(w.address)));
       } catch (e) { console.error("heartbeat failed", w.address.slice(0, 4), String(e).slice(0, 120)); }
     }
   }

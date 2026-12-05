@@ -184,11 +184,12 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
           <span className={`tag ${armed ? "solid" : guard.status === "fired" ? "vial" : "warn"}`}>{armed ? "Armed" : guard.status === "fired" ? "Rescue sent" : guard.status === "stale" ? "Needs a refresh" : "Failed"}</span>
         </div>
         <h3 className="g-title">{armed ? `Armed at line ${fx(guard.line)}` : guard.status === "fired" ? `The rescue was sent at line ${fx(guard.line)}` : `Line ${fx(guard.line)}`}</h3>
-        {guard.lastHealth !== undefined && (
+        {guard.lastHealth !== undefined && guard.status !== "fired" && (
           <p className="mono ink2" style={{ fontSize: 15 }}>Health now {guard.lastHealth.toFixed(2)}{guard.lastCheckedAt ? `, checked ${ago(guard.lastCheckedAt, now)}` : ""}</p>
         )}
         <p className="ink2" style={{ fontSize: 16, marginTop: 8 }}>{guard.summary}</p>
         {guard.status === "stale" && <p style={{ color: "var(--warn)", fontSize: 15, marginTop: 8 }}>The loan changed since you signed, so the signed rescue no longer fits. Cancel this guard and arm a new one.</p>}
+        {guard.status === "fired" && <p style={{ color: "var(--warn)", fontSize: 16, marginTop: 10 }}><strong>This loan is not guarded now.</strong> A Guard is one rescue you sign in advance, and this one has been used. Arm a new one so the next drop is covered too.</p>}
         {guard.status === "failed" && <p style={{ color: "var(--risk)", fontSize: 15, marginTop: 8 }}>Steady tried to send the rescue and it did not go through. See the timeline below.</p>}
         {guard.firedSignature && <p style={{ marginTop: 8 }}><a className="hash" href={SOLSCAN_TX(guard.firedSignature)} target="_blank" rel="noreferrer">See the rescue on Solscan {short(guard.firedSignature, 6, 6)}</a></p>}
         {guard.independent && <p className="ink2" style={{ fontSize: 15, marginTop: 8 }}>Confirmed by a second, independent Telegraph miner (node {guard.independent.minerId}): the rescue settled on Solana.{guard.independent.signalHash && <span className="mono mute" style={{ fontSize: 12 }}> {short(guard.independent.signalHash, 6, 4)}</span>}</p>}
@@ -224,10 +225,10 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
 
         <div className="sign-row">
           <a className="btn btn-ghost btn-sm" href={watchLink(wallet)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>Watch on Telegram</a>
-          {isOwner && armed && <button className="btn btn-ghost btn-sm" onClick={() => { touched.current = false; setErr(""); setPhase("idle"); setRearm(true); }}>Change the line</button>}
+          {isOwner && (armed || guard.status === "fired") && <button className={`btn ${armed ? "btn-ghost btn-sm" : ""}`} onClick={() => { touched.current = false; setErr(""); setPhase("idle"); setRearm(true); }}>{armed ? "Change the line" : <><span className="bub" /> Arm a new Guard</>}</button>}
           {isOwner && guard.status !== "fired" && <button className="btn btn-ghost btn-sm" onClick={cancel} disabled={cancelling}>{cancelling ? "Cancelling" : "Cancel guard"}</button>}
         </div>
-        {!isOwner && guard.status !== "fired" && connectNote}
+        {!isOwner && connectNote}
         {err && <p style={{ color: "var(--risk)", fontSize: 14, marginTop: 10 }}>{plain(err)}</p>}
         {guard.status !== "fired" && <p className="mute" style={{ fontSize: 13, marginTop: 14 }}>Cancel by signing one transaction. It closes the guard account, so the signed rescue can never be sent, and returns the rent.</p>}
       </div>
