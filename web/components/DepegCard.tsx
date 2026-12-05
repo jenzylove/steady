@@ -119,10 +119,10 @@ export default function DepegCard({ wallet }: { wallet: string }) {
       <p className="ink2" style={{ fontSize: 16 }}>Wallets and lending oracles keep showing $1 while the market falls. Steady asks three different Telegraph price miners, and when all three agree your coin has dropped to your line, it sends the swap you signed. It never sells below 90 cents.</p>
       <div className="g-line" style={{ marginTop: 14 }}>
         <span>
-          {held.map(([s, v]) => <button key={s} className={`chip ${s === symbol ? "on" : ""}`} onClick={() => setSymbol(s)} disabled={!!prepared}>{s} {v.toFixed(2)}</button>)}
+          {held.map(([s, v]) => <button key={s} className={`chip ${s === symbol ? "on" : ""}`} onClick={() => setSymbol(s)} disabled={!!prepared}>{s} {v.toLocaleString("en-US", { maximumFractionDigits: 2 })}</button>)}
         </span>
         {!test && <>
-          <span>Swap {amount} {symbol} into {OUT[symbol]} if it falls to <strong className="mono">${line.toFixed(3)}</strong></span>
+          <span>Swap {amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} {symbol} into {OUT[symbol]} if it falls to <strong className="mono">${line.toFixed(3)}</strong></span>
           <input type="range" min={0.9} max={0.995} step={0.005} value={line} disabled={!!prepared || !!busy} onChange={(e) => setLine(Number(e.target.value))} aria-label="Depeg line"
             style={{ ["--p" as string]: `${Math.round(((line - 0.9) / 0.095) * 100)}%` }} />
         </>}
