@@ -58,7 +58,7 @@ function FindingRow({ f, wallet, idx, memo }: { f: Finding; wallet: string; idx:
   return (
     <li className="finding" style={{ animationDelay: `${idx * 90}ms` }}>
       <div className="f-side">
-        <span className={`tag ${f.kind === "opportunity" && !["staked_sol_stay", "validator_ok", "stablecoin_ok"].includes(f.code) ? "vial" : sevClass(f.severity)}`}>{["staked_sol_stay", "validator_ok", "stablecoin_ok"].includes(f.code) ? "Doing fine" : f.kind === "opportunity" ? "Money on the table" : sevWord[f.severity] ?? f.severity}</span>
+        <span className={`tag ${f.kind === "opportunity" && !["staked_sol_stay", "validator_ok", "dollars_ok"].includes(f.code) ? "vial" : sevClass(f.severity)}`}>{["staked_sol_stay", "validator_ok", "dollars_ok"].includes(f.code) ? "Doing fine" : f.kind === "opportunity" ? "Money on the table" : sevWord[f.severity] ?? f.severity}</span>
       </div>
       <div className="f-main">
         <h3 className="f-title">{sentence(f.title)}</h3>
@@ -77,6 +77,7 @@ function FindingRow({ f, wallet, idx, memo }: { f: Finding; wallet: string; idx:
           <p className="mute" style={{ fontSize: 14, marginTop: 8 }}>Matches the health {f.id.includes("kamino") || f.title.toLowerCase().includes("kamino") ? "Kamino" : "the protocol"} itself shows.</p>
         )}
         {f.fix && <FixPanel wallet={wallet} fix={f.fix} adviceMemo={memo} />}
+        {f.code.startsWith("dollars_") && <DepegCard wallet={wallet} />}
         <details className="drawer" style={{ marginTop: 18 }}>
           <summary>Evidence: {f.sources.length} reads{f.evidence.length ? `, ${used} miner answer${used === 1 ? "" : "s"} used, ${rejected} rejected` : ""}</summary>
           <div className="drawer-body">
@@ -94,7 +95,7 @@ function FindingRow({ f, wallet, idx, memo }: { f: Finding; wallet: string; idx:
 function Result({ advice, memo }: { advice: Advice; memo: Signed<Advice> }) {
   const sorted = [...advice.findings].sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity] || (a.kind === "risk" ? -1 : 1));
   const risks = sorted.filter((f) => f.kind === "risk" && f.severity !== "info").length;
-  const opps = sorted.filter((f) => f.kind === "opportunity" && !["staked_sol_stay", "validator_ok", "stablecoin_ok"].includes(f.code)).length;
+  const opps = sorted.filter((f) => f.kind === "opportunity" && !["staked_sol_stay", "validator_ok", "dollars_ok"].includes(f.code)).length;
   const checks = advice.checks ?? [];
   const headline = risks ? `${risks} thing${risks === 1 ? "" : "s"} could hurt this wallet.` : "Nothing here is close to hurting this wallet.";
   return (
@@ -117,7 +118,7 @@ function Result({ advice, memo }: { advice: Advice; memo: Signed<Advice> }) {
         <p className="big ink2" style={{ padding: "40px 0", borderTop: "1px solid var(--line)" }}>Steady found no loans near liquidation, no risky delegations, no depegs, and no idle SOL or stablecoins worth moving. Nothing to fix.</p>
       )}
 
-      <DepegCard wallet={advice.wallet} />
+      {!advice.findings.some((f) => f.code.startsWith("dollars_")) && <DepegCard wallet={advice.wallet} />}
 
       <WatchCta wallet={advice.wallet} />
 

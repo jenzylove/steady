@@ -93,12 +93,12 @@ export async function stablecoinHealth(ctx: AdapterContext, opts: { telegraph: b
   return out;
 }
 
-/** Cost in percent of swapping this much of the coin into the other main stablecoin, at your size. */
-export async function exitCostPct(ctx: AdapterContext, c: Coin, amount: number): Promise<number | undefined> {
+/** Cost in percent of swapping this much of the coin into another stablecoin (the other main one by default), at your size. */
+export async function exitCostPct(ctx: AdapterContext, c: Coin, amount: number, toMint: string = c.exitTo): Promise<number | undefined> {
   const raw = Math.floor(amount * 10 ** c.decimals);
   if (raw <= 0) return undefined;
   try {
-    const r = await ctx.fetch(`${JUP_QUOTE}?inputMint=${c.mint}&outputMint=${c.exitTo}&amount=${raw}&slippageBps=50`);
+    const r = await ctx.fetch(`${JUP_QUOTE}?inputMint=${c.mint}&outputMint=${toMint}&amount=${raw}&slippageBps=50`);
     const q = (await r.json()) as { outAmount?: string };
     return q.outAmount ? (1 - Number(q.outAmount) / raw) * 100 : undefined;
   } catch { return undefined; }
@@ -114,37 +114,92 @@ export function reserveEvidence(h: CoinHealth): Evidence[] {
   }));
 }
 
-/** One finding per stablecoin the wallet holds, wherever it sits. */
+/** A coin is at risk when it trades this far from $1, or its published reserves sit clearly below its supply. */
+export const OFF_PEG = 0.005;
+/** A move is suggested only when it costs less than this percent, or less than the coin has already lost. */
+export const MAX_MOVE_COST = 0.5;
+
+export interface Holding { symbol: string; mint: string; wallet: number; lent: number; lentIn: string[] }
+export interface CoinView { symbol: string; issuer: string; mint: string; backing: CoinHealth["backing"]; price?: number | undefined }
+export interface DollarsPlan {
+  total: number;
+  atRisk: { symbol: string; why: string }[];
+  move?: { from: string; fromMint: string; to: string; toMint: string; amount: number; why: string } | undefined;
+  /** The coin a depeg guard would protect: the biggest one held in the wallet itself. */
+  protect?: string | undefined;
+}
+
+export function riskOf(c: CoinView): string | undefined {
+  if (c.price !== undefined && Math.abs(c.price - 1) > OFF_PEG) return `it trades at $${c.price.toFixed(4)}, not $1`;
+  if (c.backing === "short") return `${c.issuer}'s published reserves are clearly below its supply`;
+  return undefined;
+}
+
+/** Pure: what the owner should know and do about their stablecoins. cost(from, to) is the percent cost of moving the wallet amount. */
+export function planDollars(held: Holding[], coins: CoinView[], cost: (from: string, to: string) => number | undefined): DollarsPlan {
+  const total = held.reduce((t, h) => t + h.wallet + h.lent, 0);
+  const atRisk = held.flatMap((h) => { const c = coins.find((x) => x.symbol === h.symbol); const why = c ? riskOf(c) : undefined; return why ? [{ symbol: h.symbol, why }] : []; });
+  // Somewhere safer: holding $1, reserves confirmed, closest to $1 first.
+  const safe = coins.filter((c) => !riskOf(c) && c.backing !== "unknown").sort((a, b) => Math.abs((a.price ?? 1) - 1) - Math.abs((b.price ?? 1) - 1));
+  let move: DollarsPlan["move"];
+  for (const r of atRisk) {
+    const h = held.find((x) => x.symbol === r.symbol)!;
+    if (h.wallet < 10) continue;
+    const lost = Math.max(0, 1 - (coins.find((c) => c.symbol === r.symbol)?.price ?? 1)) * 100;
+    for (const to of safe.filter((c) => c.symbol !== r.symbol)) {
+      const pct = cost(h.symbol, to.symbol);
+      if (pct === undefined || pct > Math.max(MAX_MOVE_COST, lost)) continue;
+      move = { from: h.symbol, fromMint: h.mint, to: to.symbol, toMint: to.mint, amount: Math.floor(h.wallet * 100) / 100, why: r.why };
+      break;
+    }
+    if (move) break;
+  }
+  const inWallet = held.filter((h) => h.wallet >= 10).sort((a, b) => b.wallet - a.wallet);
+  return { total, atRisk, move, protect: inWallet[0]?.symbol };
+}
+
+const usd = (x: number) => `$${Math.round(x).toLocaleString("en-US")}`;
+
+/** One finding for all the stablecoins a wallet holds: where they sit, whether any is at risk, and the move to make. */
 export async function stablecoinFindings(r: AdapterResult, ctx: AdapterContext, opts: { telegraph: boolean }): Promise<{ findings: Finding[]; cost: number; gaps: string[] }> {
-  const held = COINS.map((c) => ({ c, ps: r.positions.filter((p) => p.mint === c.mint && (p.kind === "token" || p.kind === "lend") && (p.usd ?? p.amount) > 0) }))
-    .map((x) => ({ ...x, amount: x.ps.reduce((t, p) => t + p.amount, 0) })).filter((x) => x.amount >= 10);
+  const held: Holding[] = COINS.map((c) => {
+    const ps = r.positions.filter((p) => p.mint === c.mint && (p.kind === "token" || p.kind === "lend") && p.amount > 0);
+    const lent = ps.filter((p) => p.kind === "lend");
+    return { symbol: c.symbol, mint: c.mint, wallet: ps.filter((p) => p.kind === "token").reduce((t, p) => t + p.amount, 0), lent: lent.reduce((t, p) => t + p.amount, 0), lentIn: [...new Set(lent.map((p) => p.protocol))] };
+  }).filter((h) => h.wallet + h.lent >= 10);
   if (!held.length) return { findings: [], cost: 0, gaps: [] };
   const before = cache?.at;
   const coins = await stablecoinHealth(ctx, opts);
   const cost = opts.telegraph && cache?.at !== before ? coins.reduce((t, c) => t + c.costUsd, 0) : 0;
-  const findings: Finding[] = [];
-  const gaps: string[] = [];
-  for (const { c, ps, amount } of held) {
-    const h = coins.find((x) => x.symbol === c.symbol);
-    if (!h) { gaps.push(`${c.symbol}: its supply could not be read, so it was left out`); continue; }
-    const exit = await exitCostPct(ctx, c, amount);
-    const where = [...new Set(ps.map((p) => (p.protocol === "wallet" ? "your wallet" : p.protocol)))].join(", ");
-    const off = h.price !== undefined ? Math.abs(h.price - 1) : 0;
-    const worry = h.backing === "short" || off > 0.005 || (exit ?? 0) > 1;
-    const backingWords = h.backing === "covered" ? `${h.issuer}'s published reserves cover its supply`
-      : h.backing === "matches_supply" ? `${h.issuer}'s published reserves are in line with its supply`
-      : h.backing === "short" ? `${h.issuer}'s published reserves are below its supply`
-      : "no miner returned the issuer's own reserve report";
-    findings.push({
-      id: `${worry ? "risk" : "opportunity"}:stablecoin_${c.symbol.toLowerCase()}:${c.mint}`, kind: worry ? "risk" : "opportunity", code: worry ? "stablecoin_risk" : "stablecoin_ok",
-      severity: h.backing === "short" || off > 0.02 ? "high" : worry ? "medium" : "info",
-      title: `Your ${r2(amount).toLocaleString("en-US")} ${c.symbol}: ${backingWords}${h.price !== undefined ? `, it trades at $${h.price.toFixed(4)}` : ""}${exit !== undefined ? `, and getting out costs ${exit < 0.01 ? "under 0.01" : r2(exit)}%` : ""}`,
-      numbers: {
-        heldIn: where, ...(h.reservesUsd ? { reserves: bn(h.reservesUsd) } : {}), supply: bn(h.supplyUsd), onSolana: bn(h.solanaSupplyUsd),
-        ...(h.price !== undefined ? { price: Number(h.price.toFixed(4)) } : {}), ...(exit !== undefined ? { exitCostPct: Math.max(0, r2(exit)) } : {}),
-      },
-      sources: [...ps.flatMap((p) => p.sources).slice(0, 3), ...h.sources], evidence: reserveEvidence(h),
-    });
+  // Read the cost of every possible move once, so the plan itself stays pure and testable.
+  const quotes = new Map<string, number | undefined>();
+  for (const h of held) {
+    if (h.wallet < 10) continue;
+    const from = COINS.find((c) => c.symbol === h.symbol)!;
+    for (const to of COINS) if (to.symbol !== h.symbol) quotes.set(`${h.symbol}>${to.symbol}`, await exitCostPct(ctx, from, h.wallet, to.mint));
   }
-  return { findings, cost, gaps };
+  const plan = planDollars(held, coins, (from, to) => quotes.get(`${from}>${to}`));
+  const line = (h: Holding) => {
+    const c = coins.find((x) => x.symbol === h.symbol);
+    const where = [h.wallet >= 0.01 ? `${usd(h.wallet)} in your wallet` : "", h.lent >= 0.01 ? `${usd(h.lent)} lent on ${h.lentIn.join(", ")}` : ""].filter(Boolean).join(", ");
+    const why = c ? riskOf(c) : undefined;
+    const state = !c ? "not read" : why ? `at risk, ${why}` : c.backing === "covered" ? "reserves cover it" : c.backing === "matches_supply" ? "reserves in line with supply" : "reserves not confirmed today";
+    return `${where}. ${state[0]!.toUpperCase()}${state.slice(1)}${c?.price !== undefined && !why ? `, $${c.price.toFixed(4)}` : ""}`;
+  };
+  const numbers: Record<string, string> = { totalDollars: usd(plan.total) };
+  for (const h of held) numbers[h.symbol] = line(h);
+  const unknown = held.filter((h) => coins.find((c) => c.symbol === h.symbol)?.backing === "unknown").map((h) => h.symbol);
+  const title = plan.move
+    ? `${usd(plan.move.amount)} of your dollars sit in ${plan.move.from}, and ${plan.move.why}. Move it to ${plan.move.to}`
+    : plan.atRisk.length ? `Your ${plan.atRisk.map((x) => x.symbol).join(" and ")} is at risk: ${plan.atRisk[0]!.why}`
+    : `Your ${usd(plan.total)} in stablecoins is holding its dollar today`;
+  const finding: Finding = {
+    id: `${plan.atRisk.length ? "risk" : "opportunity"}:your_dollars:wallet`, kind: plan.atRisk.length ? "risk" : "opportunity",
+    code: plan.move ? "dollars_move" : plan.atRisk.length ? "dollars_risk" : "dollars_ok",
+    severity: plan.atRisk.length ? "high" : "info", title, numbers,
+    sources: coins.flatMap((c) => c.sources).slice(0, 2),
+    evidence: coins.filter((c) => held.some((h) => h.symbol === c.symbol)).flatMap(reserveEvidence),
+    ...(plan.move ? { fix: { action: "swap" as const, protocol: "jupiter", mintIn: plan.move.fromMint, mintOut: plan.move.toMint, amount: plan.move.amount, reason: `Swap ${usd(plan.move.amount)} of ${plan.move.from} into ${plan.move.to}` } } : {}),
+  };
+  return { findings: [finding], cost, gaps: unknown.length ? [`${unknown.join(", ")}: no Telegraph miner returned the issuer's reserve report today`] : [] };
 }
