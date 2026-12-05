@@ -20,6 +20,7 @@ import { bump } from "../stats/counters.js";
 import { guardRoute, startGuardJobs } from "../guard/routes.js";
 import { booksRoute } from "../acp/books.js";
 import { missedSol, readNetwork, validatorHealth } from "../engine/validators.js";
+import { COINS, exitCostPct, stablecoinHealth } from "../engine/stablecoins.js";
 
 const ctx = makeContext();
 const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "*").split(",");
@@ -153,6 +154,13 @@ const server = createServer(async (req, res) => {
         bump("validatorChecks");
         return send(res, 200, { health: h, median, epochDays: net.epochDays, missedPer1000Sol: missedSol(h, 1000, net), offlineCount: [...net.rows.values()].filter((r) => r.offline).length, offlineSol: Math.round([...net.rows.values()].filter((r) => r.offline).reduce((t, r) => t + r.activatedStake, 0) / 1e9) }, origin);
       } catch { return send(res, 404, { error: "that address is not a Solana validator's vote account" }, origin); }
+    }
+
+    if (req.method === "GET" && url.pathname === "/stablecoins") {
+      // Backing, peg and exit cost for USDC, USDT and PYUSD. Reserve answers are bought once and reused for 6 hours.
+      const coins = await stablecoinHealth(ctx);
+      const exits = await Promise.all(COINS.map(async (c) => ({ symbol: c.symbol, at10k: await exitCostPct(ctx, c, 10_000), at1m: await exitCostPct(ctx, c, 1_000_000) })));
+      return send(res, 200, { coins: coins.map((h) => ({ ...h, exit: exits.find((e) => e.symbol === h.symbol) })) }, origin);
     }
 
     if (req.method === "GET" && url.pathname === "/stats") return send(res, 200, await stats(), origin);

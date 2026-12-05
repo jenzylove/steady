@@ -108,6 +108,7 @@ const LINKS = [
   { href: "/app", label: "App" },
   { href: "/check", label: "Check a transaction" },
   { href: "/validator", label: "Validators" },
+  { href: "/stablecoins", label: "Stablecoins" },
   { href: "/proof", label: "Proof" },
   { href: "/miner", label: "Miner" },
 ];

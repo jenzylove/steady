@@ -16,7 +16,7 @@ Steady reads everything a Solana wallet holds from mainnet, buys what the chain 
 <p align="center">
 <img alt="Telegraph Season II" src="https://img.shields.io/badge/Telegraph-Season%20II-c6f432">
 <img alt="Solana mainnet reads" src="https://img.shields.io/badge/Solana-mainnet%20reads-14F195">
-<img alt="tests" src="https://img.shields.io/badge/tests-179%20passing-informational">
+<img alt="tests" src="https://img.shields.io/badge/tests-186%20passing-informational">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-lightgrey">
 </p>
 
@@ -33,6 +33,7 @@ Steady reads everything a Solana wallet holds from mainnet, buys what the chain 
 | Sells a wallet check to other agents on Virtuals ACP | Use case 07 | [Books](https://steady-api-production-df2c081e.up.railway.app/acp/books) | [Payout on Base](https://basescan.org/tx/0x5997a3e638271618fcb4a3dde0d1806e507f3e56c276eb0e41383b5f8f58a073) |
 | Pays for routed Telegraph answers in USDC on Monad testnet | Use case 14 (Monad) | [Code](src/telegraph/client.ts) | [Monad tx](https://testnet.monadscan.com/tx/0x824ee4244ac2af91ca78b9fb6adba198945fbf7ce9c3e909ca8b91f6436f9d37) |
 | Puts idle SOL to work, including a direct stake with P2P.org's validator | Use case 46 | [Check a wallet](https://steady.jdollar.site/app) | [Line by line](docs/use-case-46.md) |
+| Shows if your stablecoins are backed, holding $1, and what getting out costs | Use case 51 | [Stablecoins](https://steady.jdollar.site/stablecoins) | [Line by line](docs/use-case-51.md) |
 | Checks the validator holding your SOL | Use case 47 | [Check a validator](https://steady.jdollar.site/validator) | [Line by line](docs/use-case-47.md) |
 | Answers Solana pool depth for every app on Telegraph | Miners track | [Miner](https://steady.jdollar.site/miner) | [Call it](#for-builders) |
 
@@ -130,7 +131,7 @@ Requires Node 22+, a Helius key, and an EVM key holding a little Base Sepolia te
 git clone https://github.com/jenzylove/steady && cd steady
 npm install          # on Windows add --force (one optional dependency is Linux only)
 cp .env.example .env # fill HELIUS_API_KEY, TELEGRAPH_PAYER_KEY, MEMO_SIGNER_KEY
-npm test             # 179 tests, live tests skipped
+npm test             # 186 tests, live tests skipped
 npm run api          # http://localhost:8788
 ```
 

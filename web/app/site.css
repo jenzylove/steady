@@ -109,7 +109,7 @@ a.running-c:hover .running-v { color: var(--vial-ink); }
 }
 
 /* What Steady does: one roomy card per feature */
-.does { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 44px 36px; margin-top: 14px; }
+.does { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 44px 36px; margin-top: 14px; }
 @media (max-width: 1100px) { .does { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .does { grid-template-columns: 1fr; gap: 40px; } }
 .does-i { display: flex; flex-direction: column; gap: 12px; padding-top: 22px; border-top: 1px solid var(--line); min-width: 0; }
