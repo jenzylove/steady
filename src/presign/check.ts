@@ -36,6 +36,9 @@ const KNOWN_PROGRAMS: Record<string, string> = {
   Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo: "Memo (v1)",
 };
 
+/** Cachet Sanctions (registration 6209) answers the sanctions question in every check. */
+export const SANCTIONS_MINER = process.env.SANCTIONS_MINER ?? "6209";
+
 /** A clean sanctions answer for an address is reused for a few hours: payments to the same address do not pay and wait again. Matches are never cached. */
 const SANCTIONS_TTL_MS = 6 * 60 * 60 * 1000;
 const cleared = new Map<string, { at: number; ev: Evidence }>();
@@ -198,7 +201,9 @@ export async function presign(base: AdapterContext, txBase64: string, signer: st
     await Promise.all(recipients.slice(0, 3).map(async (r) => {
       const reused = clearedRecently(r);
       if (reused) { evidence.push(reused); return; }
-      const a = await ask("SANCTIONS_SCREENING_MATCH_GENERAL", { name: r });
+      // Asked of Cachet by its registration, so every receipt names it; routed to the top ranked miner if Cachet cannot answer.
+      const pinned = await ask("SANCTIONS_SCREENING_MATCH_GENERAL", { name: r }, SANCTIONS_MINER);
+      const a = pinned.ok ? pinned : await ask("SANCTIONS_SCREENING_MATCH_GENERAL", { name: r });
       const matched = a.result?.matched === true;
       const ev = toEvidence(a, a.ok ? `sanctions: ${matched ? "MATCHED" : "no match"} for ${r.slice(0, 6)}…` : a.error ?? "no answer");
       evidence.push(ev);
