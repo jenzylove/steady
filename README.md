@@ -16,7 +16,7 @@ Steady reads everything a Solana wallet holds from mainnet, buys what the chain 
 <p align="center">
 <img alt="Telegraph Season II" src="https://img.shields.io/badge/Telegraph-Season%20II-c6f432">
 <img alt="Solana mainnet reads" src="https://img.shields.io/badge/Solana-mainnet%20reads-14F195">
-<img alt="tests" src="https://img.shields.io/badge/tests-197%20passing-informational">
+<img alt="tests" src="https://img.shields.io/badge/tests-200%20passing-informational">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-lightgrey">
 </p>
 
@@ -94,7 +94,8 @@ Every wrong answer we paid for is the reason Steady checks them. How votes are c
 | `NEWS_SEARCH_GENERAL` per protocol held, judged by code | [src/engine/advice/advise.ts](src/engine/advice/advise.ts) |
 | `CRYPTO_YIELD_RATE_GENERAL` checked against the public rate | [src/engine/advice/advise.ts](src/engine/advice/advise.ts) |
 | `CRYPTO_YIELD_RATE_GENERAL` for staking pools, each answer checked against what the pool paid on chain; on Dec 2 2026 the miners ranked 2 and 3 answered 511% for JupSOL, which paid about 5% | [src/engine/staking.ts](src/engine/staking.ts) |
-| `SANCTIONS_SCREENING_MATCH_GENERAL` for recipients before signing | [src/presign/check.ts](src/presign/check.ts) |
+| `SANCTIONS_SCREENING_MATCH_GENERAL` for recipients before signing, answered by Cachet Sanctions; a clean answer for an address is reused for 6 hours, a match never is | [src/presign/check.ts](src/presign/check.ts) |
+| Partner: [MONEY OWED](https://github.com/Jennycruzy/moneyowed) checks every Solana payment its agent makes to a Telegraph miner with Steady's `/presign` before it is sent, on devnet, and its proof stamps on mainnet ([first mainnet stamp checked](https://explorer.solana.com/tx/4gaYrjAE13UznjJZbXfArg9bJXKtpkJ7mXMsnQXqv2p9A5wAiaopHNRZuMUMaGbivp36aqKRZou6hfUecPv6iw3V)); each verdict and signed memo is public in its [purchases](https://moneyowed.vercel.app/purchases.json) | [src/api/limits.ts](src/api/limits.ts), [src/presign/check.ts](src/presign/check.ts) |
 | Receipt hash, signal hash and cost kept in every memo | [src/memo/memo.ts](src/memo/memo.ts) |
 | Miner for `LIQUIDITY_DEPTH_VERIFY_GENERAL`, registration 6203, active | [src/miner/](src/miner/), [miner/steady-liquidity.yaml](miner/steady-liquidity.yaml) |
 | 21 signed evaluation rows for three Solana intents, all eligible on the node | [docs/evaluator.md](docs/evaluator.md), [scripts/evalpool-make.ts](scripts/evalpool-make.ts) |
@@ -131,7 +132,7 @@ Requires Node 22+, a Helius key, and an EVM key holding a little Base Sepolia te
 git clone https://github.com/jenzylove/steady && cd steady
 npm install          # on Windows add --force (one optional dependency is Linux only)
 cp .env.example .env # fill HELIUS_API_KEY, TELEGRAPH_PAYER_KEY, MEMO_SIGNER_KEY
-npm test             # 197 tests, live tests skipped
+npm test             # 200 tests, live tests skipped
 npm run api          # http://localhost:8788
 ```
 

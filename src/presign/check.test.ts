@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Keypair, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, StakeProgram, StakeAuthorizationLayout, type TransactionInstruction } from "@solana/web3.js";
-import { controlChanges, isPlainSolSend, plainFailure } from "./check.js";
+import { Keypair, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction, StakeProgram, StakeAuthorizationLayout, TransactionInstruction } from "@solana/web3.js";
+import { clearedRecently, controlChanges, isPlainSolSend, plainFailure, presign, rememberCleared } from "./check.js";
 
 const wallet = Keypair.generate().publicKey;
 const tx = (ixs: TransactionInstruction[]) =>
@@ -51,5 +51,44 @@ describe("cluster", () => {
     expect(clusterContext(ctx, "mainnet").heliusRpcUrl).toBe(ctx.heliusRpcUrl);
     expect(clusterContext(ctx, "devnet").heliusRpcUrl).toBe("https://devnet.helius-rpc.com/?api-key=K");
     expect(clusterContext({ ...ctx, heliusRpcUrl: "https://rpc.example/" }, "devnet").heliusRpcUrl).toBe("https://api.devnet.solana.com");
+  });
+});
+
+describe("partner feedback (MONEY OWED)", () => {
+  const w = wallet.toBase58();
+  const usdc = Keypair.generate().publicKey.toBase58();
+  // A fake RPC: the signer holds 18.98 of a token in `usdc`; the simulation fails or succeeds as asked.
+  const ctx = (simOk: boolean) => ({
+    heliusRpcUrl: "https://rpc.test",
+    fetch: async (_u: string, init: { body: string }) => {
+      const { method } = JSON.parse(init.body);
+      const result =
+        method === "getTokenAccountsByOwner" ? { value: [{ pubkey: usdc, account: { data: { parsed: { info: { mint: "M", tokenAmount: { uiAmount: 18.98, decimals: 6 } } } } } }] } :
+        method === "getBalance" ? { value: 1e9 } :
+        { value: simOk ? { err: null, logs: [], accounts: [{ lamports: 1e9 - 5000, owner: "11111111111111111111111111111111" }, { data: { parsed: { info: { mint: "M", owner: w, tokenAmount: { uiAmount: 18.97 } } } } }] } : { err: { InstructionError: [0, { Custom: 1 }] }, logs: [], accounts: null } };
+      return new Response(JSON.stringify({ result }));
+    },
+  }) as any;
+  const memo = new TransactionInstruction({ programId: new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), keys: [], data: Buffer.from("nonce") });
+  const touch = new TransactionInstruction({ programId: new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"), keys: [{ pubkey: new PublicKey(usdc), isSigner: false, isWritable: true }], data: Buffer.from([3]) });
+  const b64 = (ixs: TransactionInstruction[]) => Buffer.from(tx(ixs).serialize()).toString("base64");
+
+  it("knows the Memo program, so a plain payment with a memo reads ok", async () => {
+    const r = await presign(ctx(true), b64([touch, memo]), w, { telegraph: false });
+    expect(r.reasons.join(" ")).not.toMatch(/does not recognise/);
+    expect(r.programs).toContain("Memo");
+    expect(r.signerChanges.find((c) => c.mint === "M")?.delta).toBe(-0.01);
+  });
+  it("shows no balance changes when the simulation fails, instead of the whole balance leaving", async () => {
+    const r = await presign(ctx(false), b64([touch, memo]), w, { telegraph: false });
+    expect(r.simulation.ok).toBe(false);
+    expect(r.signerChanges).toEqual([]);
+  });
+  it("reuses a clean sanctions answer for a few hours, never a stale one", () => {
+    const ev = { intent: "SANCTIONS_SCREENING_MATCH_GENERAL", used: true, costUsd: 0.02, summary: "sanctions: no match for abc…" };
+    rememberCleared("addr", ev, 0);
+    expect(clearedRecently("addr", 30 * 60_000)).toMatchObject({ costUsd: 0, summary: "sanctions: no match for abc… (answered 30 min ago, reused)" });
+    expect(clearedRecently("addr", 7 * 60 * 60_000)).toBeUndefined();
+    expect(clearedRecently("other", 0)).toBeUndefined();
   });
 });

@@ -31,7 +31,22 @@ const KNOWN_PROGRAMS: Record<string, string> = {
   whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc: "Orca",
   MFv2hWf31Z9kbCa1snEPYctwafyhdvnV7FZnsebVacA: "marginfi",
   Stake11111111111111111111111111111111111111: "Stake",
+  // Writes a note on chain and cannot move funds. Every x402 payment on Solana carries one (the payment nonce).
+  MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr: "Memo",
+  Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo: "Memo (v1)",
 };
+
+/** A clean sanctions answer for an address is reused for a few hours: payments to the same address do not pay and wait again. Matches are never cached. */
+const SANCTIONS_TTL_MS = 6 * 60 * 60 * 1000;
+const cleared = new Map<string, { at: number; ev: Evidence }>();
+export function clearedRecently(address: string, now = Date.now()): Evidence | undefined {
+  const c = cleared.get(address);
+  if (!c) return undefined;
+  if (now - c.at > SANCTIONS_TTL_MS) { cleared.delete(address); return undefined; }
+  const mins = Math.max(1, Math.round((now - c.at) / 60_000));
+  return { ...c.ev, costUsd: 0, summary: `${c.ev.summary} (answered ${mins} min ago, reused)` };
+}
+export function rememberCleared(address: string, ev: Evidence, now = Date.now()) { cleared.set(address, { at: now, ev }); }
 
 const SYSTEM = "11111111111111111111111111111111";
 const TOKEN_PROGRAMS = new Set(["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]);
@@ -130,14 +145,15 @@ export async function presign(base: AdapterContext, txBase64: string, signer: st
   const signerChanges: BalanceChange[] = [];
   const ownerChanges: string[] = [];
   const bigOut: string[] = [];
-  const after = sim.value.accounts ?? [];
+  // A failed simulation changes nothing, and Solana returns no accounts for it, so there are no balance changes to report.
+  const after = ok ? sim.value.accounts ?? [] : [];
   const signerOwnerAfter = (after[0] as any)?.owner as string | undefined;
   if (signerOwnerAfter && signerOwnerAfter !== SYSTEM) control.push(`After this transaction your wallet account would be owned by ${signerOwnerAfter.slice(0, 4)}…${signerOwnerAfter.slice(-4)}, not the System program: a full takeover`);
-  if (after[0]) {
+  if (ok && after[0]) {
     const d = (after[0].lamports - solBefore) / 1e9;
     if (Math.abs(d) > 1e-9) signerChanges.push({ mint: "SOL", symbol: "SOL", delta: d });
   }
-  accts.forEach((a, i) => {
+  if (ok) accts.forEach((a, i) => {
     const post = after[i + 1] as any;
     const pre = a.account.data.parsed.info;
     const preAmt = Number(pre.tokenAmount.uiAmount ?? 0);
@@ -145,7 +161,7 @@ export async function presign(base: AdapterContext, txBase64: string, signer: st
     const info = post.data?.parsed?.info;
     if (!info) return;
     const d = Number(info.tokenAmount?.uiAmount ?? 0) - preAmt;
-    if (Math.abs(d) > 1e-12) signerChanges.push({ mint: pre.mint, delta: d });
+    if (Math.abs(d) > 1e-12) signerChanges.push({ mint: pre.mint, delta: Number(d.toFixed(pre.tokenAmount.decimals ?? 9)) });
     if (d < 0 && preAmt > 0 && -d >= preAmt * 0.5) bigOut.push(`${Math.round((-d / preAmt) * 100)}% of one token balance (${pre.mint.slice(0, 4)}…)`);
     if (info.owner && info.owner !== signer) ownerChanges.push(`your token account ${sh(a.pubkey)} would belong to ${sh(info.owner)}`);
     if (info.delegate && info.delegate !== pre.delegate) ownerChanges.push(`${sh(info.delegate)} could move up to ${Number(info.delegatedAmount?.uiAmountString ?? 0).toLocaleString("en-US")} of the tokens (${sh(pre.mint)}) in your account ${sh(a.pubkey)}`);
@@ -180,9 +196,13 @@ export async function presign(base: AdapterContext, txBase64: string, signer: st
   const evidence: Evidence[] = [];
   if (opts.telegraph !== false) {
     await Promise.all(recipients.slice(0, 3).map(async (r) => {
+      const reused = clearedRecently(r);
+      if (reused) { evidence.push(reused); return; }
       const a = await ask("SANCTIONS_SCREENING_MATCH_GENERAL", { name: r });
       const matched = a.result?.matched === true;
-      evidence.push(toEvidence(a, a.ok ? `sanctions: ${matched ? "MATCHED" : "no match"} for ${r.slice(0, 6)}…` : a.error ?? "no answer"));
+      const ev = toEvidence(a, a.ok ? `sanctions: ${matched ? "MATCHED" : "no match"} for ${r.slice(0, 6)}…` : a.error ?? "no answer");
+      evidence.push(ev);
+      if (a.ok && a.result?.matched === false) rememberCleared(r, ev);
       if (matched) reasons.push(`Recipient ${r.slice(0, 6)}… matches a sanctions list`);
     }));
   }
