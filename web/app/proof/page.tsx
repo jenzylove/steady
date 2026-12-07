@@ -183,8 +183,8 @@ export default function ProofPage() {
                     <div className="pred-body">
                       <div><span className="kicker">Steady&apos;s reasoning</span><p style={{ marginTop: 8 }}>{p.steady.why}</p></div>
                       <div>
-                        <span className="kicker">Blind model</span><p style={{ marginTop: 8 }}>{p.frontier ? `${p.frontier.model}: ${p.frontier.why}${p.frontier.value !== undefined ? ` (said ${p.frontier.value})` : ""}` : "Not answered yet."}</p>
-                        <span className="kicker" style={{ display: "block", marginTop: 14 }}>Informed model</span><p style={{ marginTop: 8 }}>{p.frontierInformed ? `${p.frontierInformed.why}${p.frontierInformed.value !== undefined ? ` (said ${p.frontierInformed.value})` : ""}` : "Not answered yet."}</p>
+                        <span className="kicker">Blind model</span><p style={{ marginTop: 8 }}>{p.frontier ? `${p.frontier.model}: ${p.frontier.why}${p.frontier.value !== undefined ? ` (said ${p.frontier.value})` : ""}` : p.outcome ? "No answer: the outcome came in before the model was asked, so it is left blank." : "Not answered yet."}</p>
+                        <span className="kicker" style={{ display: "block", marginTop: 14 }}>Informed model</span><p style={{ marginTop: 8 }}>{p.frontierInformed ? `${p.frontierInformed.why}${p.frontierInformed.value !== undefined ? ` (said ${p.frontierInformed.value})` : ""}` : p.outcome ? "No answer: the outcome came in before the model was asked, so it is left blank." : "Not answered yet."}</p>
                       </div>
                       <div>
                         <span className="kicker">Outcome</span>
