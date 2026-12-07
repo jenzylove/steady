@@ -17,6 +17,7 @@ import { startLedgerJobs } from "../ledger/jobs.js";
 import { Ledger } from "../ledger/store.js";
 import { makeStats } from "../stats/aggregate.js";
 import { bump } from "../stats/counters.js";
+import { makeLimiter, parsePartners, type Verdict } from "./limits.js";
 import { guardRoute, startGuardJobs } from "../guard/routes.js";
 import { booksRoute } from "../acp/books.js";
 import { missedSol, readNetwork, validatorHealth } from "../engine/validators.js";
@@ -24,11 +25,9 @@ import { COINS, exitCostPct, stablecoinHealth } from "../engine/stablecoins.js";
 
 const ctx = makeContext();
 const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "*").split(",");
-const perIp = new Map<string, { day: string; n: number }>();
 const FREE_RUNS = Number(process.env.FREE_RUNS_PER_DAY ?? "20");
-
 const GLOBAL_PER_MIN = Number(process.env.HEAVY_CALLS_PER_MIN ?? "30");
-let minute = { at: 0, n: 0 };
+const limiter = makeLimiter({ freePerDay: FREE_RUNS, perMinute: GLOBAL_PER_MIN, partners: parsePartners(process.env.PARTNER_KEYS) });
 
 /** The client IP as the last proxy saw it. Railway appends the real address, so the first entries are caller controlled. */
 function clientIp(req: IncomingMessage): string {
@@ -36,17 +35,14 @@ function clientIp(req: IncomingMessage): string {
   return hops.at(-1) ?? req.socket.remoteAddress ?? "?";
 }
 
-/** Free daily runs per IP, plus one global ceiling per minute so a script cannot burn the RPC and Telegraph budget. */
-function allow(req: IncomingMessage): boolean {
-  const t = Math.floor(Date.now() / 60_000);
-  if (minute.at !== t) minute = { at: t, n: 0 };
-  if (++minute.n > GLOBAL_PER_MIN) return false;
-  const ip = clientIp(req);
-  const day = new Date().toISOString().slice(0, 10);
-  const e = perIp.get(ip);
-  if (!e || e.day !== day) { perIp.set(ip, { day, n: 1 }); return true; }
-  e.n += 1; return e.n <= FREE_RUNS;
+/** Free daily runs per IP, a larger allowance per partner key, and one global ceiling per minute. */
+function check(req: IncomingMessage): Verdict {
+  const key = req.headers["x-steady-key"];
+  const v = limiter(clientIp(req), typeof key === "string" && key ? key : undefined);
+  if (v.ok && v.partner) bump(`partner:${v.partner}`);
+  return v;
 }
+const allow = (req: IncomingMessage) => check(req).ok;
 
 async function body(req: IncomingMessage): Promise<any> {
   const chunks: Buffer[] = [];
@@ -58,7 +54,7 @@ function send(res: ServerResponse, status: number, data: unknown, origin?: strin
   res.writeHead(status, {
     "content-type": "application/json",
     "access-control-allow-origin": ORIGINS.includes("*") ? "*" : (origin && ORIGINS.includes(origin) ? origin : ORIGINS[0]!),
-    "access-control-allow-headers": "content-type",
+    "access-control-allow-headers": "content-type, x-steady-key",
     "access-control-allow-methods": "GET,POST,OPTIONS",
   });
   res.end(JSON.stringify(data));
@@ -101,7 +97,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/advise") {
       const { wallet } = await body(req);
       if (!isAddress(wallet)) return send(res, 400, { error: "not a Solana address" }, origin);
-      if (!allow(req)) return send(res, 429, { error: `free limit of ${FREE_RUNS} checks a day reached` }, origin);
+      { const v = check(req); if (!v.ok) return send(res, 429, { error: v.reason }, origin); }
       const a = await advise(wallet, ctx);
       bump("walletChecks");
       return send(res, 200, { advice: a, memo: await sign(a) }, origin);
@@ -110,7 +106,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/fix") {
       const { wallet, fix, adviceMemo } = (await body(req)) as { wallet: string; fix: FixSpec; adviceMemo?: Signed<Advice> };
       if (!isAddress(wallet) || !fix?.action) return send(res, 400, { error: "wallet and fix are required" }, origin);
-      if (!allow(req)) return send(res, 429, { error: `free limit of ${FREE_RUNS} checks a day reached` }, origin);
+      { const v = check(req); if (!v.ok) return send(res, 429, { error: v.reason }, origin); }
       const p = await readPortfolio(wallet, ctx);
       const built = await buildFix(ctx, wallet, fix, p.positions);
       if (built.transaction) bump("fixesBuilt");
@@ -125,7 +121,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/presign") {
       const { wallet, transaction, history } = await body(req);
       if (!isAddress(wallet) || typeof transaction !== "string") return send(res, 400, { error: "wallet and base64 transaction are required" }, origin);
-      if (!allow(req)) return send(res, 429, { error: `free limit of ${FREE_RUNS} checks a day reached` }, origin);
+      { const v = check(req); if (!v.ok) return send(res, 429, { error: v.reason }, origin); }
       try { VersionedTransaction.deserialize(Buffer.from(transaction, "base64")); } catch { return send(res, 400, { error: "that is not a Solana transaction" }, origin); }
       const r = await presign(ctx, transaction, wallet, { history: Array.isArray(history) ? history : [] });
       bump("txChecks");
@@ -146,7 +142,7 @@ const server = createServer(async (req, res) => {
       // One validator's health against the network, from chain reads only. No wallet needed.
       const vote = url.searchParams.get("vote") ?? "";
       if (!isAddress(vote)) return send(res, 400, { error: "that is not a Solana address" }, origin);
-      if (!allow(req)) return send(res, 429, { error: `free limit of ${FREE_RUNS} checks a day reached` }, origin);
+      { const v = check(req); if (!v.ok) return send(res, 429, { error: v.reason }, origin); }
       const net = await readNetwork(ctx);
       try {
         const h = await validatorHealth(ctx, vote, net);
