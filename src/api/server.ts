@@ -119,11 +119,12 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && url.pathname === "/presign") {
-      const { wallet, transaction, history } = await body(req);
+      const { wallet, transaction, history, cluster = "mainnet" } = await body(req);
       if (!isAddress(wallet) || typeof transaction !== "string") return send(res, 400, { error: "wallet and base64 transaction are required" }, origin);
+      if (cluster !== "mainnet" && cluster !== "devnet") return send(res, 400, { error: "cluster must be mainnet or devnet" }, origin);
       { const v = check(req); if (!v.ok) return send(res, 429, { error: v.reason }, origin); }
       try { VersionedTransaction.deserialize(Buffer.from(transaction, "base64")); } catch { return send(res, 400, { error: "that is not a Solana transaction" }, origin); }
-      const r = await presign(ctx, transaction, wallet, { history: Array.isArray(history) ? history : [] });
+      const r = await presign(ctx, transaction, wallet, { history: Array.isArray(history) ? history : [], cluster });
       bump("txChecks");
       return send(res, 200, { result: r, memo: await sign({ wallet, result: r }) }, origin);
     }

@@ -43,3 +43,13 @@ describe("control changes read from instruction bytes", () => {
     expect(controlChanges(t, wallet.toBase58())).toEqual([]);
   });
 });
+
+import { clusterContext } from "./check.js";
+describe("cluster", () => {
+  it("checks a devnet transaction on devnet, with the same Helius key", () => {
+    const ctx = { heliusRpcUrl: "https://mainnet.helius-rpc.com/?api-key=K", fetch, now: () => new Date() };
+    expect(clusterContext(ctx, "mainnet").heliusRpcUrl).toBe(ctx.heliusRpcUrl);
+    expect(clusterContext(ctx, "devnet").heliusRpcUrl).toBe("https://devnet.helius-rpc.com/?api-key=K");
+    expect(clusterContext({ ...ctx, heliusRpcUrl: "https://rpc.example/" }, "devnet").heliusRpcUrl).toBe("https://api.devnet.solana.com");
+  });
+});

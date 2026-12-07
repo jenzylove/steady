@@ -8,6 +8,8 @@ import { toEvidence } from "../engine/advice/advise.js";
 export interface BalanceChange { mint: string; symbol?: string | undefined; delta: number }
 export interface PresignResult {
   verdict: "ok" | "caution" | "block";
+  /** The Solana cluster the transaction was tried on. */
+  cluster?: Cluster;
   reasons: string[];
   /** err is a plain sentence, never the raw Solana code. noFunds: a plain SOL send the wallet cannot pay for, with nothing else wrong. */
   simulation: { ok: boolean; err?: string | undefined; noFunds?: boolean | undefined; logsTail: string[] };
@@ -85,8 +87,20 @@ async function rpc<T>(ctx: AdapterContext, method: string, params: unknown[]): P
 
 const sh = (k: string) => `${k.slice(0, 4)}…${k.slice(-4)}`;
 
+export type Cluster = "mainnet" | "devnet";
+const DEVNET_USDC = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+
+/** The RPC for a cluster: the same Helius key on its devnet host, or the public devnet RPC. */
+export function clusterContext(ctx: AdapterContext, cluster: Cluster): AdapterContext {
+  if (cluster === "mainnet") return ctx;
+  const url = process.env.SOLANA_DEVNET_RPC ?? (ctx.heliusRpcUrl.includes("mainnet.helius-rpc.com") ? ctx.heliusRpcUrl.replace("mainnet.helius-rpc.com", "devnet.helius-rpc.com") : "https://api.devnet.solana.com");
+  return { ...ctx, heliusRpcUrl: url };
+}
+
 /** Simulate with the signer's token accounts returned, so balance changes can be computed. */
-export async function presign(ctx: AdapterContext, txBase64: string, signer: string, opts: { telegraph?: boolean; history?: string[] } = {}): Promise<PresignResult> {
+export async function presign(base: AdapterContext, txBase64: string, signer: string, opts: { telegraph?: boolean; history?: string[]; cluster?: Cluster } = {}): Promise<PresignResult> {
+  const cluster = opts.cluster ?? "mainnet";
+  const ctx = clusterContext(base, cluster);
   const tx = VersionedTransaction.deserialize(Buffer.from(txBase64, "base64"));
   const keys = tx.message.staticAccountKeys.map((k) => k.toBase58());
   const programs = [...new Set(tx.message.compiledInstructions.map((ix) => keys[ix.programIdIndex]).filter((x): x is string => !!x))];
@@ -148,6 +162,7 @@ export async function presign(ctx: AdapterContext, txBase64: string, signer: str
   if (solOut && solBefore > 0 && -solOut.delta * 1e9 >= solBefore * 0.5) bigOut.push(`${Math.round((-solOut.delta * 1e9 / solBefore) * 100)}% of your SOL`);
   if (control.length) reasons.push(...control);
   if (!ok) reasons.push(`It would not go through: ${failure!.text}`);
+  if (!ok && cluster === "mainnet" && keys.includes(DEVNET_USDC)) reasons.push("This looks like a Solana devnet transaction (it moves devnet USDC). Send cluster: \"devnet\" to check it on devnet.");
   if (ownerChanges.length) reasons.push(`It hands control of your tokens to someone else: ${ownerChanges.join("; ")}`);
   const unknown = programs.filter((p) => !KNOWN_PROGRAMS[p]);
   if (unknown.length) reasons.push(`It calls ${unknown.length} program(s) Steady does not recognise: ${unknown.map((p) => p.slice(0, 4) + "…" + p.slice(-4)).join(", ")}`);
@@ -176,7 +191,7 @@ export async function presign(ctx: AdapterContext, txBase64: string, signer: str
   const noFunds = !!failure?.short && reasons.length === 1 && isPlainSolSend(tx, signer);
   const block = (!ok && !noFunds) || ownerChanges.length > 0 || control.length > 0 || reasons.some((x) => /sanctions|poisoning/.test(x));
   const verdict = block ? "block" : reasons.length ? "caution" : "ok";
-  return { verdict, reasons, simulation: { ok, err: failure?.text, ...(noFunds ? { noFunds } : {}), logsTail: ok ? (sim.value.logs ?? []).slice(-6) : [] }, signerChanges, ownerChanges, programs: programs.map((p) => KNOWN_PROGRAMS[p] ?? p), recipients, evidence };
+  return { verdict, cluster, reasons, simulation: { ok, err: failure?.text, ...(noFunds ? { noFunds } : {}), logsTail: ok ? (sim.value.logs ?? []).slice(-6) : [] }, signerChanges, ownerChanges, programs: programs.map((p) => KNOWN_PROGRAMS[p] ?? p), recipients, evidence };
 }
 
 export function isAddress(s: string): boolean { try { new PublicKey(s); return true; } catch { return false; } }
