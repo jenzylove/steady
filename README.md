@@ -112,6 +112,8 @@ Steady is a Telegraph Hackathon Season II entry, competing for prizes.
 - **Nov 29:** [progress in numbers](https://x.com/Dollar782/status/2127169859741982850)
 - **Nov 30:** [the first real rescue, and what broke on the way](https://github.com/telegraphprotocol/bounties/issues/202#issuecomment-7273098533)
 - **Dec 2:** [submission and demo](https://x.com/Dollar782/status/2128054983610253511)
+- **Dec 7:** [update film: idle SOL, validators and your dollars](https://x.com/Dollar782/status/2129852689878011981)
+- **Dec 7:** another team adopts Steady: [MONEY OWED checks every payment with it](https://moneyowed.vercel.app/check/1hWyMFVW)
 - **From outside testers, Dec 2:** a tester's blocked send showed a raw Solana code; the fix is [8aa890f](https://github.com/jenzylove/steady/commit/8aa890f). Another tester asked the miner for a Raydium pool and compared the answer with two public sites (Telegraph Discord, showcase).
 
 ## Measured, not guessed
