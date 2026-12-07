@@ -134,7 +134,15 @@ describe("staking directly with P2P.org", () => {
   });
   it("is not offered below Solana's 1 SOL minimum", async () => {
     quorum.mockResolvedValue(agreed);
-    expect((await stakingOpportunities(port(sol(0.9)), ctx(), { telegraph: true })).findings.map((f) => f.code)).toEqual(["idle_sol"]);
+    const small = (await stakingOpportunities(port(sol(0.9)), ctx(), { telegraph: true })).findings;
+    expect(small.map((f) => f.code)).toEqual(["idle_sol"]);
+    expect(small[0]!.numbers.p2pDirect).toBe("from 1.01 SOL");
+    // The person picks the amount and the pool: up to what is idle, from every pool that passed the checks, best first.
+    const fix = small[0]!.fix!;
+    expect(fix).toMatchObject({ min: 0.2, max: 0.88, amount: 0.88 });
+    expect(fix.choices![0]!.mint).toBe(fix.mintOut);
+    expect(fix.choices!.length).toBeGreaterThan(1);
+    expect(fix.choices!.filter((c) => c.confirmed).map((c) => c.mint)).toEqual([fix.mintOut]);
   });
   it("is left out when the validator is offline", async () => {
     quorum.mockResolvedValue(agreed);
@@ -145,15 +153,20 @@ describe("staking directly with P2P.org", () => {
 });
 
 describe("staking tokens already held", () => {
-  it("says stay put when the gain is small, with no fix", async () => {
+  it("says stay put when the gain is small, and still offers the way back to SOL", async () => {
     const o = await stakingOpportunities(port(lst("JitoSOL", 10)), ctx(), { telegraph: true });
     expect(o.findings[0]).toMatchObject({ code: "staked_sol_stay" });
-    expect(o.findings[0]!.fix).toBeUndefined();
+    expect(o.findings[0]!.fix).toMatchObject({ action: "swap", mintOut: "So11111111111111111111111111111111111111112", amount: 10, max: 10 });
+    expect(o.findings[0]!.fix!.choices).toBeUndefined();
     expect(quorum).not.toHaveBeenCalled();
   });
   it("suggests a move only when the gain clearly beats the cost", async () => {
     const o = await stakingOpportunities(port(lst("JitoSOL", 10)), ctx({ apy: { JitoSOL: 3.6 } }), { telegraph: true });
     expect(o.findings[0]!.code).toBe("staked_sol_move");
+    const ch = o.findings[0]!.fix!.choices!;
+    expect(ch).toHaveLength(2);
+    expect(ch[0]!.symbol).toBe("SOL");
+    expect(ch[1]!.symbol).not.toBe("JitoSOL");
   });
 });
 

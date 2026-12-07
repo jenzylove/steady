@@ -6,7 +6,8 @@ import type { AdapterContext, Position } from "../engine/types.js";
 import type { FixSpec } from "../engine/advice/types.js";
 import { kaminoRepay, kaminoWithdraw } from "./kamino-sdk.js";
 import { jup, marginfiRepay } from "./marginfi.js";
-import { P2P_VALIDATOR, readPools } from "../engine/staking.js";
+import { P2P_VALIDATOR, readPools, STAKE_POOLS } from "../engine/staking.js";
+import { depositSolTx } from "./stakepool.js";
 import { SOL_MINT } from "../engine/adapters/lib.js";
 
 const KTX = "https://api.kamino.finance/ktx/klend";
@@ -107,6 +108,15 @@ export async function buildFix(ctx: AdapterContext, wallet: string, fix: FixSpec
         summary: `${((lamports - rent) / 1e9).toFixed(4)} SOL starts earning with P2P.org's validator from the next epoch (an epoch is about a day). ${(rent / 1e9).toFixed(4)} SOL is Solana's deposit for the stake account and comes back when you close it. Unstake it in Phantom at any time; that takes about 2 days.` };
     }
     if (fix.action === "swap" && fix.mintIn && fix.mintOut) {
+      // Staking SOL: deposit straight into the pool when it allows it. One instruction, the pool's own rate, no route.
+      if (fix.mintIn === SOL_MINT && STAKE_POOLS.some((p) => p.mint === fix.mintOut)) {
+        const d = await depositSolTx(ctx, wallet, fix.mintOut, fix.amount).catch(() => ({ unsupported: "the pool could not be read" }));
+        if ("tx" in d) {
+          const simulation = await simulate(ctx, d.tx);
+          if (simulation.ok) return { fix, builder: `${d.symbol} stake pool`, transaction: d.tx, simulation,
+            summary: `${fix.amount} SOL goes straight into the ${d.symbol} staking pool and about ${d.tokens.toFixed(4)} ${d.symbol} comes back to your own wallet${d.feePct > 0 ? `, after the pool's ${d.feePct.toFixed(2)}% deposit fee` : ""}.` };
+        }
+      }
       const dec = await rpc<{ value: { decimals: number } }>(ctx, "getTokenSupply", [fix.mintIn]);
       const raw = Math.floor(fix.amount * 10 ** dec.value.decimals);
       const quote = await jup<{ outAmount?: string; otherAmountThreshold?: string }>(ctx, `/quote?inputMint=${fix.mintIn}&outputMint=${fix.mintOut}&amount=${raw}&slippageBps=50`);
@@ -121,6 +131,10 @@ export async function buildFix(ctx: AdapterContext, wallet: string, fix: FixSpec
           summary = `${fix.amount} SOL becomes about ${tokens.toFixed(4)} ${pool.meta.symbol}, worth ${worth.toFixed(4)} SOL at the pool's own rate. If the price moves, you get at least ${(Number(quote.otherAmountThreshold) / 1e9).toFixed(4)} ${pool.meta.symbol} or nothing happens.`;
         }
       }
+      // Getting out of a staking token: say what comes back in SOL.
+      const out = STAKE_POOLS.find((p) => p.mint === fix.mintIn);
+      if (out && fix.mintOut === SOL_MINT && Number(quote.outAmount) > 0)
+        summary = `${fix.amount} ${out.symbol} becomes about ${(Number(quote.outAmount) / 1e9).toFixed(4)} SOL in your wallet right away, at the market price. If the price moves, you get at least ${(Number(quote.otherAmountThreshold) / 1e9).toFixed(4)} SOL or nothing happens.`;
       const sw = (await (await ctx.fetch(`${JUP}/swap`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quoteResponse: quote, userPublicKey: wallet, dynamicComputeUnitLimit: true }) })).json()) as { swapTransaction?: string; error?: string };
       if (!sw.swapTransaction) return { fix, builder: "jupiter", unsupported: sw.error ?? "no swap transaction" };
       return { fix, builder: "jupiter", ...(summary ? { summary } : {}), transaction: sw.swapTransaction, simulation: await simulate(ctx, sw.swapTransaction) };

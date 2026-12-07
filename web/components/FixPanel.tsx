@@ -34,7 +34,18 @@ export function hasBuilder(fix: FixSpec): boolean {
   return false;
 }
 
-export default function FixPanel({ wallet, fix, adviceMemo }: { wallet: string; fix: FixSpec; adviceMemo?: Signed<unknown> }) {
+const SOL = "So11111111111111111111111111111111111111112";
+const trim = (x: number) => String(Math.floor(x * 1e6) / 1e6);
+
+export default function FixPanel({ wallet, fix: rec, adviceMemo }: { wallet: string; fix: FixSpec; adviceMemo?: Signed<unknown> }) {
+  // The person picks how much and where, inside what Steady recommended; Steady signs only choices inside that range.
+  const adjustable = rec.max !== undefined;
+  const [amountText, setAmountText] = useState(trim(rec.amount));
+  const [target, setTarget] = useState(rec.mintOut);
+  const amount = Number(amountText);
+  const amountErr = !adjustable ? "" : !(amount > 0) ? "Enter an amount." : amount > rec.max! ? `You have ${trim(rec.max!)} ${rec.unit ?? ""} to use.` : amount < (rec.min ?? 0) ? `The smallest amount is ${trim(rec.min!)} ${rec.unit ?? ""}.` : "";
+  const fix: FixSpec = adjustable ? { ...rec, amount: amountErr ? rec.amount : amount, mintOut: target } : { ...rec, mintOut: target };
+  const choice = rec.choices?.find((c) => c.mint === target);
   const [state, setState] = useState<"idle" | "building" | "built" | "error">("idle");
   const [built, setBuilt] = useState<BuiltFix | null>(null);
   const [memo, setMemo] = useState<Signed<unknown> | null>(null);
@@ -46,7 +57,11 @@ export default function FixPanel({ wallet, fix, adviceMemo }: { wallet: string; 
   const w = usePhantom();
   const { connection } = useConnection();
 
+  // Any change after a build means the built transaction no longer matches: build again.
+  const changed = () => { if (state === "built" || state === "error") { setState("idle"); setBuilt(null); setMemo(null); setSig(""); } };
+
   const prepare = async () => {
+    if (amountErr) return;
     setState("building"); setErr(""); setSig(""); setSignErr("");
     try {
       const r = await post<{ built: BuiltFix; memo: Signed<unknown> | null; memoNote?: string }>("/fix", { wallet, fix, adviceMemo }, 150_000);
@@ -86,12 +101,56 @@ export default function FixPanel({ wallet, fix, adviceMemo }: { wallet: string; 
           )}
         </div>
         {!buildable && <span className="tag">Advice only</span>}
-        {buildable && state !== "built" && (
+        {buildable && !adjustable && !rec.choices && state !== "built" && (
           <button className="btn" onClick={prepare} disabled={state === "building"}>
             <span className="bub" /> {state === "building" ? "Building and testing" : state === "error" ? "Try again" : `Prepare fix`}
           </button>
         )}
       </div>
+
+      {rec.choices && (
+        <div className="pick" role="radiogroup" aria-label="Where it goes">
+          {rec.choices.map((c) => (
+            <label key={c.mint} className={`pick-row${c.mint === target ? " on" : ""}`}>
+              <input type="radio" name={`to-${rec.mintIn}`} checked={c.mint === target} onChange={() => { setTarget(c.mint); changed(); }} />
+              <span className="pick-name">{c.mint === SOL ? "Back to SOL" : c.symbol}</span>
+              {c.pct !== undefined && <span className="mono">{c.pct}% a year</span>}
+              {c.validators !== undefined && <span className="mute">{c.validators} validators</span>}
+              {c.mint === rec.mintOut && <span className="tag">Suggested</span>}
+              {c.confirmed && <span className="mute" style={{ fontSize: 13 }}>rate confirmed by Telegraph miners</span>}
+              {c.site && <a className="pick-site" href={c.site} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>Its own site</a>}
+            </label>
+          ))}
+        </div>
+      )}
+
+      {adjustable && (
+        <div className="amount-row">
+          <label className="amount-box">
+            <span className="kicker">How much</span>
+            <span className="amount-in">
+              <input inputMode="decimal" value={amountText} onChange={(e) => { setAmountText(e.target.value.replace(",", ".")); changed(); }} aria-label={`Amount in ${rec.unit ?? "tokens"}`} />
+              <span className="mono">{rec.unit}</span>
+            </span>
+          </label>
+          {[0.25, 0.5, 1].map((f) => (
+            <button key={f} type="button" className="btn btn-ghost btn-sm" onClick={() => { setAmountText(trim(Math.max(rec.min ?? 0, rec.max! * f))); changed(); }}>{f === 1 ? "Max" : f === 0.5 ? "Half" : "25%"}</button>
+          ))}
+          {amountErr && <p style={{ color: "var(--risk)", fontSize: 14, width: "100%" }}>{amountErr}</p>}
+        </div>
+      )}
+
+      {rec.mintIn === SOL && choice && choice.mint !== SOL && (
+        <p className="ink2" style={{ fontSize: 15, marginTop: 14 }}>
+          Your SOL goes into the {choice.symbol} staking pool, and {choice.symbol} comes to your own wallet. Steady never holds it. Swap it back to SOL at any time, here or on {choice.site ? <a href={choice.site} target="_blank" rel="noreferrer">{choice.symbol}&apos;s own site</a> : `${choice.symbol}'s own site`}.
+        </p>
+      )}
+
+      {buildable && (adjustable || rec.choices) && state !== "built" && (
+        <button className="btn" style={{ marginTop: 18 }} onClick={prepare} disabled={state === "building" || !!amountErr}>
+          <span className="bub" /> {state === "building" ? "Building and testing" : state === "error" ? "Try again" : `Prepare ${adjustable && !amountErr ? `${trim(amount)} ${rec.unit ?? ""}`.trim() : "fix"}`}
+        </button>
+      )}
 
       {!buildable && <p className="mute" style={{ fontSize: 14 }}>Steady cannot build this one for you yet. You can do it in {fix.protocol}&apos;s own app.</p>}
       {state === "building" && <p className="mute" style={{ fontSize: 14 }}><span className="live-dot" /> Steady rereads the wallet, builds the {VERB[fix.action]?.toLowerCase() ?? fix.action} for it, and runs it on mainnet without sending. This takes about half a minute.</p>}

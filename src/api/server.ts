@@ -13,6 +13,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { VersionedTransaction } from "@solana/web3.js";
 import { spend } from "../telegraph/client.js";
 import type { Advice, FixSpec } from "../engine/advice/types.js";
+import { withinRecommended } from "../fix/recommend.js";
 import { startLedgerJobs } from "../ledger/jobs.js";
 import { Ledger } from "../ledger/store.js";
 import { makeStats } from "../stats/aggregate.js";
@@ -69,9 +70,10 @@ async function recommendedBy(m: Signed<Advice> | undefined, wallet: string, fix:
   if (!m?.body || !steady || m.signer?.toLowerCase() !== steady.toLowerCase()) return false;
   if (!(await verify(m).catch(() => false))) return false;
   if (m.body.wallet !== wallet || Date.now() - Date.parse(m.body.at) > 6 * 3600_000) return false;
-  const want = canonical(fix);
-  return (m.body.findings ?? []).some((f) => f.fix && canonical(f.fix) === want);
+  return (m.body.findings ?? []).some((f) => !!f.fix && withinRecommended(f.fix, fix));
 }
+
+
 
 // GET /stats: the background work in counts, each block with the time it was read. Free, read only.
 const stats = makeStats({

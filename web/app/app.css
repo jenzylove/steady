@@ -170,3 +170,17 @@ table.board pre.logs { max-height: 380px; overflow: auto; }
 /* Very large wallets: a long net worth must wrap or shrink, never push the page sideways on a phone. */
 .r-top > *, .r-total { min-width: 0; }
 .r-total .num-xl { overflow-wrap: anywhere; font-size: clamp(30px, 9vw, 64px); }
+
+/* A fix the person adjusts: where it goes, and how much */
+.pick { display: grid; gap: 8px; margin-top: 6px; }
+.pick-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 15px; }
+.pick-row.on { border-color: var(--ink); background: var(--vial-glass); }
+.pick-row input { accent-color: var(--vial-ink); margin: 0; }
+.pick-name { font-weight: 600; min-width: 80px; }
+.pick-site { margin-left: auto; font-size: 14px; color: var(--ink); text-underline-offset: 3px; }
+.amount-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.amount-box { display: grid; gap: 6px; }
+.amount-in { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg2); }
+.amount-in input { width: 130px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 17px; outline: none; }
+.amount-in:focus-within { border-color: var(--ink); }
+@media (max-width: 560px) { .pick-site { margin-left: 0; } }

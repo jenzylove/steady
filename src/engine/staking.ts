@@ -35,18 +35,34 @@ export const STAKING = { minStake: 0.2, minDirect: 1.01, keepForFees: 0.02, minV
 const LLAMA_POOLS = "https://yields.llama.fi/pools";
 const JUP_QUOTE = "https://lite-api.jup.ag/swap/v1/quote";
 
-export interface PoolState { mint: string; validatorList: string; solPerToken: number; lastSolPerToken: number; epoch: number }
+export interface PoolState {
+  mint: string; validatorList: string; solPerToken: number; lastSolPerToken: number; epoch: number;
+  /** For a direct SOL deposit: the pool's reserve, fee account and token program, who may deposit SOL (null: anyone), and the deposit fee. */
+  reserve: string; managerFee: string; tokenProgram: string; solDepositAuthority: string | null; solDepositFeePct: number;
+}
 
 /** SPL stake pool account (also used by the Sanctum pools). Optional fields before the last epoch totals are skipped by their tag. */
 export function decodeStakePool(d: Buffer): PoolState {
   if (d.length < 450 || d[0] !== 1) throw new Error("not a stake pool account");
   let o = 346; // after the fixed header, the lockup and the epoch fee
-  const opt = (n: number) => { const tag = d[o++]!; if (tag > 2) throw new Error("stake pool layout not recognised"); if (tag) o += n; };
-  opt(16); opt(32); opt(32); o += 32; opt(16); o += 1; opt(32); o += 16; o += 1; opt(32); o += 16; opt(16);
+  const opt = (n: number) => { const tag = d[o++]!; if (tag > 2) throw new Error("stake pool layout not recognised"); const at = o; if (tag) o += n; return tag ? at : -1; };
+  opt(16); opt(32); opt(32); o += 32; opt(16); o += 1;
+  const authAt = opt(32);
+  const feeDen = Number(u64(d, o)), feeNum = Number(u64(d, o + 8)); o += 16;
+  o += 1; opt(32); o += 16; opt(16);
   const supply = Number(u64(d, 266)), lastSupply = Number(u64(d, o)), lastLamports = Number(u64(d, o + 8));
   if (!(supply > 0) || !(lastSupply > 0)) throw new Error("stake pool has no supply");
-  return { validatorList: pk(d, 98), mint: pk(d, 162), solPerToken: Number(u64(d, 258)) / supply, lastSolPerToken: lastLamports / lastSupply, epoch: Number(u64(d, 274)) };
+  return {
+    validatorList: pk(d, 98), mint: pk(d, 162), solPerToken: Number(u64(d, 258)) / supply, lastSolPerToken: lastLamports / lastSupply, epoch: Number(u64(d, 274)),
+    reserve: pk(d, 130), managerFee: pk(d, 194), tokenProgram: pk(d, 226), solDepositAuthority: authAt >= 0 ? pk(d, authAt) : null, solDepositFeePct: feeDen > 0 ? (feeNum / feeDen) * 100 : 0,
+  };
 }
+
+/** Where each pool's own site lets you stake and unstake, for anyone who would rather do it there. */
+export const POOL_SITES: Record<string, string> = {
+  JitoSOL: "https://www.jito.network/staking/", JupSOL: "https://jup.ag/", BNSOL: "https://www.binance.com/",
+  bSOL: "https://stake.solblaze.org/", dSOL: "https://app.drift.trade/", hSOL: "https://www.helius.dev/",
+};
 
 /** Yearly rate in percent from growth over a number of epochs. */
 export const yearlyPct = (growth: number, epochs: number, epochDays: number) => ((1 + growth) ** (365 / (epochs * epochDays)) - 1) * 100;
@@ -155,6 +171,7 @@ const evidenceOf = (q: QuorumResult<number>): Evidence[] => q.answers.map((a) =>
 }));
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
+const held6 = (x: number) => Math.floor(x * 1e6) / 1e6;
 
 /** Idle SOL that could be earning, and staking tokens already held compared with the best pool. */
 export async function stakingOpportunities(r: AdapterResult, ctx: AdapterContext, opts: { telegraph: boolean }): Promise<{ findings: Finding[]; cost: number; gaps: string[] }> {
@@ -182,12 +199,15 @@ export async function stakingOpportunities(r: AdapterResult, ctx: AdapterContext
       }
       const pct = plannedPct(c), yearly = (idle * pct) / 100;
       const spread = [...ranked].sort((a, b) => b.validators - a.validators)[0]!;
+      // Every pool that passed the checks, best first; the person picks one. Only the suggested one was asked of Telegraph miners.
+      const choices = ranked.map((x) => ({ mint: x.mint, symbol: x.symbol, pct: r2(plannedPct(x)), validators: x.validators, site: POOL_SITES[x.symbol] ?? "", confirmed: x.mint === c.mint && opts.telegraph }));
       findings.push({
         id: `opportunity:idle_sol:${SOL_MINT}`, kind: "opportunity", code: "idle_sol", severity: "info",
         title: `${idle} SOL is idle; ${c.symbol} pays about ${pct.toFixed(2)}% a year (about ${r4(yearly)} SOL)`,
-        numbers: { stakeInto: c.symbol, paidOnChainPct: r2(c.chainPct), publishedPct: r2(c.publicPct), costInAndOutPct: Math.max(0, r2(trip)), validators: c.validators, ...(spread.mint === c.mint ? {} : { widestSpread: `${spread.symbol}: ${spread.validators} validators, ${r2(plannedPct(spread))}%` }) },
+        numbers: { stakeInto: c.symbol, paidOnChainPct: r2(c.chainPct), publishedPct: r2(c.publicPct), costInAndOutPct: Math.max(0, r2(trip)), validators: c.validators, ...(spread.mint === c.mint ? {} : { widestSpread: `${spread.symbol}: ${spread.validators} validators, ${r2(plannedPct(spread))}%` }), ...(idle < STAKING.minDirect ? { p2pDirect: `from ${STAKING.minDirect} SOL` } : {}) },
         sources: [...(native?.sources ?? []), ...c.sources], evidence: seen,
-        fix: { action: "swap", protocol: "jupiter", mintIn: SOL_MINT, mintOut: c.mint, amount: idle, reason: `Stake ${idle} SOL into ${c.symbol}, keeping ${STAKING.keepForFees} SOL for fees. You can swap back at the market price at any time` },
+        fix: { action: "swap", protocol: "jupiter", mintIn: SOL_MINT, mintOut: c.mint, amount: idle, min: STAKING.minStake, max: idle, unit: "SOL", choices,
+          reason: `Stake as much of your idle SOL as you like into a staking pool. ${STAKING.keepForFees} SOL stays in your wallet for fees. The pool's token comes to your own wallet, and you can swap it back to SOL at any time` },
       });
       break;
     }
@@ -203,7 +223,8 @@ export async function stakingOpportunities(r: AdapterResult, ctx: AdapterContext
         title: `Or stake it directly with P2P.org's validator: about ${v.paidPct.toFixed(2)}% a year before tips (about ${r4((idle * v.paidPct) / 100)} SOL)`,
         numbers: { validatorPaidPct: r2(v.paidPct), validatorFeePct: r2(v.feePct), validatorStakeSol: Math.round(v.stakeSol).toLocaleString("en-US"), gettingOut: "About 2 days to unstake" },
         sources: [...(native?.sources ?? []), v.source, apiSource(ctx, "protocol_api", P2P_VALIDATOR.page)], evidence: [],
-        fix: { action: "stake", protocol: "p2p.org", account: P2P_VALIDATOR.vote, mintIn: SOL_MINT, amount: idle, reason: `Stake ${idle} SOL with P2P.org's validator, keeping ${STAKING.keepForFees} SOL for fees. It stays in your own stake account and only you can unstake it` },
+        fix: { action: "stake", protocol: "p2p.org", account: P2P_VALIDATOR.vote, mintIn: SOL_MINT, amount: idle, min: STAKING.minDirect, max: idle, unit: "SOL",
+          reason: `Stake as much of your idle SOL as you like with P2P.org's validator (at least ${STAKING.minDirect} SOL). ${STAKING.keepForFees} SOL stays in your wallet for fees. It sits in your own stake account and only you can unstake it` },
       });
     } catch { gaps.push("P2P.org: its validator could not be read right now, so it was left out"); }
   }
@@ -223,6 +244,10 @@ export async function stakingOpportunities(r: AdapterResult, ctx: AdapterContext
         : `Your ${cur.symbol} pays about ${plannedPct(cur).toFixed(2)}% a year: stay put, moving is not worth it`,
       numbers: { worthSol: r2(sol), paidOnChainPct: r2(cur.chainPct), publishedPct: r2(cur.publicPct), validators: cur.validators, ...(best.mint === cur.mint ? {} : { bestOther: `${best.symbol} at ${r2(plannedPct(best))}%`, extraSolPerYear: r4((sol * gain) / 100) }) },
       sources: [...p.sources, ...cur.sources], evidence: [],
+      // The way out: swap the token back to SOL at the market price, any amount up to what is held.
+      fix: { action: "swap", protocol: "jupiter", mintIn: cur.mint, mintOut: SOL_MINT, amount: held6(p.amount), min: 0.000001, max: held6(p.amount), unit: cur.symbol,
+        ...(move ? { choices: [{ mint: SOL_MINT, symbol: "SOL" }, { mint: best.mint, symbol: best.symbol, pct: r2(plannedPct(best)), validators: best.validators, site: POOL_SITES[best.symbol] ?? "" }] } : {}),
+        reason: move ? `Swap your ${cur.symbol} back to SOL, or into ${best.symbol}, at the market price. Any amount, right away` : `Swap your ${cur.symbol} back to SOL at the market price. Any amount, right away` },
     });
   }
   return { findings, cost, gaps };

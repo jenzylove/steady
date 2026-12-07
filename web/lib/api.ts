@@ -16,7 +16,9 @@ export type FixAction = "repay" | "deposit" | "withdraw" | "revoke" | "swap" | "
 export interface FixSpec {
   action: FixAction; protocol: string; account?: string; mintIn?: string; mintOut?: string; amount: number; reason: string;
   expected?: { metric: string; before: number; after: number };
+  min?: number; max?: number; unit?: string; choices?: FixChoice[];
 }
+export interface FixChoice { mint: string; symbol: string; pct?: number; validators?: number; site?: string; confirmed?: boolean }
 export interface Finding {
   id: string; kind: "risk" | "opportunity"; code: string; severity: Severity; title: string;
   numbers: Record<string, number | string>; sources: Source[]; evidence: Evidence[]; fix?: FixSpec;

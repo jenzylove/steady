@@ -30,7 +30,16 @@ export interface FixSpec {
   reason: string;
   /** Health or other key metric before and after, from simulation when available. */
   expected?: { metric: string; before: number; after: number };
+  /** The user may pick any amount in this range; amount is the suggestion. */
+  min?: number;
+  max?: number;
+  /** What the amount is counted in, for the amount box (SOL, JitoSOL). */
+  unit?: string;
+  /** The user may pick any of these as mintOut; mintOut is the suggestion. */
+  choices?: FixChoice[];
 }
+
+export interface FixChoice { mint: string; symbol: string; pct?: number; validators?: number; site?: string; confirmed?: boolean }
 
 export interface Finding {
   id: string; // stable: `${kind}:${code}:${account or mint}`

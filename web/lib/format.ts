@@ -64,6 +64,7 @@ const LABELS: Record<string, string> = {
   costInAndOutPct: "Cost to get in and out",
   validators: "Validators it uses",
   widestSpread: "Most spread out option",
+  p2pDirect: "Stake directly with P2P.org",
   worthSol: "Worth in SOL",
   bestOther: "Best other option",
   extraSolPerYear: "Extra SOL per year if moved",
