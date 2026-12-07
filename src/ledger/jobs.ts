@@ -32,7 +32,11 @@ export async function fillFrontier(ledger: Ledger, ctx: AdapterContext): Promise
       if (!e.prediction.frontierInformed) patch.frontierInformed = await askFrontierInformed(e.prediction);
       await ledger.update(e.prediction.id, patch); n++;
     }
-    catch (err) { log("frontier failed", e.prediction.id, String(err).slice(0, 120)); break; }
+    catch (err) {
+      log("frontier failed", e.prediction.id, String(err).slice(0, 120));
+      // The account or the service is down: stop and try the whole queue next tick. One unreadable answer: skip it, keep going.
+      if (/http \d{3}|fetch failed|is not set/.test(String(err))) break;
+    }
   }
   return n;
 }

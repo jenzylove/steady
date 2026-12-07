@@ -33,7 +33,7 @@ export const callAnthropic: FrontierCall = async (prompt) => {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: FRONTIER_MODEL, max_tokens: 500, messages: [{ role: "user", content: prompt }] }),
+    body: JSON.stringify({ model: FRONTIER_MODEL, max_tokens: 2000, messages: [{ role: "user", content: prompt }] }),
   });
   if (!res.ok) throw new Error(`Anthropic API http ${res.status}: ${(await res.text()).replace(key, "<key>").slice(0, 200)}`);
   const j: any = await res.json();
@@ -47,7 +47,7 @@ export const callOpenRouter: FrontierCall = async (prompt) => {
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: "anthropic/claude-sonnet-5.5", max_tokens: 500, messages: [{ role: "user", content: prompt }] }),
+    body: JSON.stringify({ model: "anthropic/claude-sonnet-5.5", max_tokens: 2000, messages: [{ role: "user", content: prompt }] }),
   });
   if (!res.ok) throw new Error(`OpenRouter http ${res.status}: ${(await res.text()).replace(key, "<key>").slice(0, 200)}`);
   const j: any = await res.json();
@@ -55,6 +55,14 @@ export const callOpenRouter: FrontierCall = async (prompt) => {
 };
 
 export const hasFrontierKey = () => Boolean(process.env.ANTHROPIC_API_KEY || process.env.OPENROUTER_API_KEY);
+/** One answer in the agreed JSON. A reply without it gets one reminder; the second reply counts as is. */
+export async function askJson(call: FrontierCall, prompt: string): Promise<ReturnType<typeof parseFrontier>> {
+  try { return parseFrontier(await call(prompt)); }
+  catch { return parseFrontier(await call(`${prompt}
+
+Reply with only the JSON object, nothing before or after it.`)); }
+}
+
 export const defaultCall: FrontierCall = (prompt) => (process.env.ANTHROPIC_API_KEY ? callAnthropic(prompt) : callOpenRouter(prompt));
 
 /** The numbers Steady read when it made the call, as plain lines. Excludes the question, Steady's verdict and its history rule. */
@@ -71,7 +79,7 @@ export async function askFrontierInformed(p: Prediction, call: FrontierCall = de
 
 Data read from Solana mainnet when this question was asked (${p.madeAt}):
 ${callContext(p)}`, new Date(p.madeAt));
-  const out = parseFrontier(await call(prompt));
+  const out = await askJson(call, prompt);
   const model = call === defaultCall && !process.env.ANTHROPIC_API_KEY ? `${FRONTIER_MODEL} via OpenRouter` : FRONTIER_MODEL;
   return { model, verdict: out.verdict, value: out.value, why: out.why };
 }
@@ -80,7 +88,7 @@ ${callContext(p)}`, new Date(p.madeAt));
 export async function askFrontier(p: Prediction, now: Date = new Date(), call: FrontierCall = defaultCall): Promise<NonNullable<Prediction["frontier"]>> {
   const question = p.params["question"];
   if (typeof question !== "string") throw new Error(`prediction ${p.id} has no params.question`);
-  const out = parseFrontier(await call(frontierPrompt(question, now)));
+  const out = await askJson(call, frontierPrompt(question, now));
   const model = call === defaultCall && !process.env.ANTHROPIC_API_KEY ? `${FRONTIER_MODEL} via OpenRouter` : FRONTIER_MODEL;
   return { model, verdict: out.verdict, value: out.value, why: out.why };
 }

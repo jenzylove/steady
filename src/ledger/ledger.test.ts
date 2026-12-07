@@ -10,6 +10,7 @@ import { buildExitAtSize, buildLiquidationDistance, buildPegBand, buildRateDrift
 import { judge, outcomeFrom, scoreBoth, scoreOne, settleDue } from "./settle.js";
 import { formatReport, summarize } from "./report.js";
 import { frontierPrompt, parseFrontier } from "./frontier.js";
+import { askJson } from "./frontier.js";
 
 beforeAll(() => { process.env.MEMO_SIGNER_KEY ??= "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"; });
 
@@ -144,5 +145,20 @@ describe("frontier", () => {
   it("parses a JSON answer wrapped in prose", () => {
     expect(parseFrontier('Sure.\n{"verdict": true, "value": 4.2, "why": "stable"}')).toEqual({ verdict: true, value: 4.2, why: "stable" });
     expect(() => parseFrontier("no idea")).toThrow();
+  });
+});
+
+describe("frontier answers", () => {
+  it("reminds the model once when its reply has no JSON, and counts the second reply", async () => {
+    const replies = ["Let me think about this rate for a while...", '{"verdict": true, "value": 5.1, "why": "pools pay about 5%"}'];
+    const prompts: string[] = [];
+    const out = await askJson(async (p) => { prompts.push(p); return replies.shift()!; }, "Q");
+    expect(out).toEqual({ verdict: true, value: 5.1, why: "pools pay about 5%" });
+    expect(prompts[1]).toMatch(/only the JSON object/);
+  });
+  it("gives up after the reminder instead of asking forever", async () => {
+    let calls = 0;
+    await expect(askJson(async () => { calls++; return "no json here"; }, "Q")).rejects.toThrow(/no JSON/);
+    expect(calls).toBe(2);
   });
 });
