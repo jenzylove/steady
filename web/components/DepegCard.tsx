@@ -137,7 +137,7 @@ export default function DepegCard({ wallet }: { wallet: string }) {
           {!prepared
             ? <button className="btn" onClick={prepare} disabled={!!busy || amount <= 0}><span className="bub" /> {busy || "Set up my depeg guard"}</button>
             : <button className="btn" onClick={sign} disabled={!!busy}><span className="bub" /> {busy || "Sign the swap in Phantom"}</button>}
-          {prepared && !busy && <span className="mute" style={{ fontSize: 14 }}>Phantom will not send it. Steady sends it only when the miners agree.</span>}
+          {prepared && !busy && <span className="mute" style={{ fontSize: 14 }}>Phantom will not send it, so Phantom warns that it could be sent later. That is the point: Steady sends this swap only when three price miners agree the coin fell to your line.</span>}
         </div>
       )}
       {err && <p style={{ color: "var(--risk)", fontSize: 14, marginTop: 12 }}>{plain(err)}</p>}

@@ -279,7 +279,7 @@ export default function GuardCard({ wallet, obligation, health, collateral }: { 
               <button className="btn" onClick={signRescue} disabled={!!busy}><span className="bub" /> {busy || "Sign the rescue in Phantom"}</button>
             )}
             {phase === "nonce" && <span className="mute" style={{ fontSize: 14 }}>{nonceNote || "Phantom sends this one."}</span>}
-            {phase === "rescue" && !busy && <span className="mute" style={{ fontSize: 14 }}>Phantom will not send it. You can cancel any time.</span>}
+            {phase === "rescue" && !busy && <span className="mute" style={{ fontSize: 14 }}>Phantom will not send it, so Phantom warns that it could be sent later. That is the point: it is your rescue, it can only repay your own loan, and you can cancel it any time.</span>}
             {phase === "preparing" && <span className="mute" style={{ fontSize: 14 }}>Steady builds and tests the rescue on mainnet. About half a minute.</span>}
           </div>
         ) : connectNote

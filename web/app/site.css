@@ -115,3 +115,8 @@ a.running-c:hover .running-v { color: var(--vial-ink); }
 .does-i { display: flex; flex-direction: column; gap: 12px; padding-top: 22px; border-top: 1px solid var(--line); min-width: 0; }
 .does-t { font-size: 22px; font-weight: 600; line-height: 1.25; }
 .does-go { margin-top: auto; padding-top: 6px; font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; width: fit-content; }
+
+/* Where it plugs in: each card carries something to run */
+.plug-sub { grid-column: 2; max-width: 560px; margin-top: 4px; font-size: 17px; }
+@media (max-width: 720px) { .plug-sub { grid-column: 1; } }
+.plug-cmd { margin: 4px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg2); color: var(--ink); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }

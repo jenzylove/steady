@@ -30,14 +30,21 @@ const FAQ = [
 
 const DOES: { tag: string; t: string; d: string; go: string; href: string; ext?: boolean }[] = [
   { tag: "Loans · Kamino and marginfi", t: "Rescue a loan before liquidation", d: "Steady prepares the repay from the loan's own collateral. Or sign it once, and Guard sends it when your health reaches your line.", go: "Check a wallet", href: "/app" },
-  { tag: "Stablecoins", t: "Swap out when a coin loses its peg", d: "A swap you sign once. It goes out only when three different Telegraph price miners agree the coin fell to your line.", go: "Check a wallet", href: "/app" },
-  { tag: "Staking · use case 46", t: "Put idle SOL to work", d: "Compares six staking pools by what they really paid, and can stake directly with P2P.org's validator.", go: "Check a wallet", href: "/app" },
-  { tag: "Validators · use case 47", t: "Check the validator holding your SOL", d: "Offline, earning less than the network, or taking more than the fee it shows, and what it cost you.", go: "Check a validator", href: "/validator" },
-  { tag: "Stablecoins · use case 51", t: "Keep your dollars somewhere safe", d: "Finds every USDC, USDT and PYUSD you hold. If one slips off its dollar, Steady prepares the swap to a safer one.", go: "Check my dollars", href: "/stablecoins" },
+  { tag: "Depeg guard", t: "Swap out when a coin loses its peg", d: "A swap you sign once. It goes out only when three different Telegraph price miners agree the coin fell to your line.", go: "Check a wallet", href: "/app" },
+  { tag: "Staking", t: "Put idle SOL to work", d: "Compares six staking pools by what they really paid, and can stake directly with P2P.org's validator.", go: "Check a wallet", href: "/app" },
+  { tag: "Validators", t: "Check the validator holding your SOL", d: "Offline, earning less than the network, or taking more than the fee it shows, and what it cost you.", go: "Check a validator", href: "/validator" },
+  { tag: "Your dollars", t: "Keep your dollars somewhere safe", d: "Finds every USDC, USDT and PYUSD you hold. If one slips off its dollar, Steady prepares the swap to a safer one.", go: "Check my dollars", href: "/stablecoins" },
   { tag: "Before you sign", t: "Block the bad signature", d: "Tests any transaction on live Solana and blocks wallet takeovers, hidden approvals and lookalike addresses.", go: "Check a transaction", href: "/check" },
-  { tag: "For other agents · use case 07", t: "Hire Steady on Virtuals", d: "Agents can buy a Solana wallet check on Virtuals ACP for 0.5 USDC. Its books are public.", go: "See the books", href: "https://steady-api-production-df2c081e.up.railway.app/acp/books", ext: true },
-  { tag: "Telegraph miner", t: "Sell pool depth to every app", d: "Steady's own miner answers how much money sits in a Solana pool, read from the pool's own vaults.", go: "See the miner", href: "/miner" },
-  { tag: "Scorecard", t: "Calls made before the outcome", d: "Signed predictions about real positions, settled from the chain, next to a frontier model's answers.", go: "See the proof", href: "/proof" },
+];
+
+const API = "https://steady-api-production-df2c081e.up.railway.app";
+const PLUGS: { t: string; d: string; cmd: string; go: string; href: string }[] = [
+  { t: "Your app, before it signs", d: "Send any Solana transaction before your app or agent signs it. Steady tests it on live Solana, checks who gets paid, and answers ok, caution or block. Mainnet and devnet. MONEY OWED checks every payment its agent makes this way.", cmd: "POST /presign\nx-steady-key: <your key>\n{ wallet, transaction, cluster }", go: "A payment it checked", href: "https://moneyowed.vercel.app/check/1hWyMFVW" },
+  { t: "Telegraph, both ways", d: "Steady buys price, reserve and sanctions answers from Telegraph miners and never acts on one alone. Its own miner sells Solana pool depth to any app, read from the pool's own vaults.", cmd: "LIQUIDITY_DEPTH_VERIFY_GENERAL\nminer 7420317", go: "The live miner board", href: "/miner" },
+  { t: "Truvian, a partner both ways", d: "Truvian's Telegraph node confirms every rescue Steady Guard sends, and Truvian buys Steady's pool depth for its token checks. On Nov 30 Guard fired on mainnet and Truvian confirmed it settled.", cmd: "CRYPTO_TRANSFER_VERIFY_GENERAL\nnode 8453", go: "The rescue on mainnet", href: "https://explorer.solana.com/tx/2Nkmhw9Hsn3yvEtJnKC4uPKg9UGh42XhgVdmSA3UCZ6W9PpARTYHjFx1ZoXq2CQjvfMWiTJEUeZNHtWLqbg3yhH3" },
+  { t: "Telegram", d: "Steady rereads your wallet every 15 minutes and messages you only when a risk is new or gets worse, with the fix linked and ready to sign.", cmd: "/watch <wallet>", go: "Open the bot", href: "https://t.me/steadysol_bot" },
+  { t: "Other agents, on Virtuals", d: "Agents hire Steady for a Solana wallet check for 0.5 USDC, held in ACP escrow until delivered. Every job is on its public books with what it earned and what it spent.", cmd: "GET /acp/books", go: "The books", href: `${API}/acp/books` },
+  { t: "Any answer, checked again", d: "Every answer comes as a signed memo listing each chain read and each miner answer. Change one number and the check says it is no longer valid. Steady's calls about real positions are signed before the outcome and settled from the chain.", cmd: "POST /verify\n{ memo }", go: "Signed calls and misses", href: "/proof" },
 ];
 
 export default function Home() {
@@ -185,10 +192,30 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="sec" id="plugs">
+        <div className="wrap">
+          <Reveal className="sec-head plug-head">
+            <span className="sec-num">07</span>
+            <h2 className="display sec-title">Where it plugs in</h2>
+            <p className="ink2 plug-sub">One engine, reached from your wallet, your chat, your app and other agents. Every card has something you can run and something you can check.</p>
+          </Reveal>
+          <div className="does">
+            {PLUGS.map((d, i) => (
+              <Reveal key={d.t} className="does-i" delay={(i % 3) * 80}>
+                <h3 className="does-t">{d.t}</h3>
+                <p className="ink2">{d.d}</p>
+                <pre className="mono plug-cmd">{d.cmd}</pre>
+                {d.href.startsWith("/") ? <Link className="does-go" href={d.href}>{d.go}</Link> : <a className="does-go" href={d.href} target="_blank" rel="noreferrer">{d.go}</a>}
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="sec" id="faq">
         <div className="wrap">
           <Reveal className="sec-head">
-            <span className="sec-num">07</span>
+            <span className="sec-num">08</span>
             <h2 className="display sec-title">Questions</h2>
           </Reveal>
           <Reveal>
