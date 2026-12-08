@@ -1,3 +1,11 @@
 web/
 node_modules/
 .env*
+*.mp4
+audio/
+board/
+cut/
+reference/
+refs/
+_s.png
+docs/media/
