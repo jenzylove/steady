@@ -9,7 +9,7 @@ Steady reads everything a Solana wallet holds from mainnet, buys what the chain 
 <a href="https://steady.jdollar.site">Live app</a> ·
 <a href="https://steady.jdollar.site/proof">Proof</a> ·
 <a href="https://t.me/steadysol_bot">Telegram watcher</a> ·
-<a href="https://steady.jdollar.site/miner">Telegraph miner 6203</a> ·
+<a href="https://steady.jdollar.site/miner">Telegraph miner</a> ·
 <a href="docs/evaluator.md">Evaluation material</a>
 </p>
 
@@ -100,12 +100,14 @@ Every wrong answer we paid for is the reason Steady checks them. How votes are c
 | Partner: sanctions screening by [Cachet](https://github.com/AjKadri/cachet-sanctions), a Telegraph Miner (registration 6209, `SANCTIONS_SCREENING_MATCH_GENERAL`). Every match cites its official list entry: OFAC SDN, US CSL incl. the BIS Entity List, UK, EU and UN, refreshed daily. Steady asks Cachet by registration for every wallet a checked transaction pays; a match blocks it. Cachet lists Steady and MONEY OWED as [apps using Cachet](https://github.com/AjKadri/cachet-sanctions#apps-using-cachet), with the paid signals | [src/presign/check.ts](src/presign/check.ts) |
 | Partner: [MONEY OWED](https://github.com/Jennycruzy/moneyowed) checks every Solana payment its agent makes to a Telegraph miner with Steady's `/presign` before it is sent, on devnet, and its proof stamps on mainnet ([first mainnet stamp checked](https://explorer.solana.com/tx/4gaYrjAE13UznjJZbXfArg9bJXKtpkJ7mXMsnQXqv2p9A5wAiaopHNRZuMUMaGbivp36aqKRZou6hfUecPv6iw3V)); the verdict shows under each payment on its check pages ([example](https://moneyowed.vercel.app/check/1hWyMFVW)), and every verdict and signed memo is public in its [purchases](https://moneyowed.vercel.app/purchases.json) | [src/api/limits.ts](src/api/limits.ts), [src/presign/check.ts](src/presign/check.ts) |
 | Receipt hash, signal hash and cost kept in every memo | [src/memo/memo.ts](src/memo/memo.ts) |
-| Miner for `LIQUIDITY_DEPTH_VERIFY_GENERAL`, registration 6203, Telegraph miner id 7420317, active | [src/miner/](src/miner/), [miner/steady-liquidity.yaml](miner/steady-liquidity.yaml) |
+| Miner for `LIQUIDITY_DEPTH_VERIFY_GENERAL`, registration 6203 (miner id 7420317), active. A second registration, 6259 (miner id 9620316), points at the same miner; I made it from my Anjoman account (wallet `0xfe7a…a0aa`) so it shows in the Miners track | [src/miner/](src/miner/), [miner/steady-liquidity.yaml](miner/steady-liquidity.yaml) |
 | 21 signed evaluation rows for three Solana intents, all eligible on the node | [docs/evaluator.md](docs/evaluator.md), [scripts/evalpool-make.ts](scripts/evalpool-make.ts) |
 
 **Mission:** 14, Web3 Native and DeFi.
 
 **Network:** Solana mainnet for every read and simulation. Telegraph payments in test USDC, on Base Sepolia and, for routed questions, on Monad testnet; miner and evaluation material on the Telegraph testnet node (Ethereum Sepolia registry). Steady never holds keys for your wallet. The only transactions it ever sends are the Guard rescue and the depeg swap you signed yourself, and you can cancel them with one signature.
+
+**A correction to the demo video:** at 3:04 the video says Telegraph answers can settle in USDC on mainnet. Today they are paid in test USDC, on Base Sepolia and Monad testnet; real USDC comes when Telegraph mainnet launches. The video also says three price miners decide when a guard fires: that is true for the depeg swap. A loan rescue fires on the loan's own health at your line, and the three price miners can only fire it sooner.
 
 ## Public updates
 
@@ -173,6 +175,8 @@ The web app is in [web/](web/) (`cd web && npm install && npm run dev`, set `NEX
 **Who is it for?** Anyone holding real money on Solana in more than a plain wallet: borrowers on Kamino, marginfi and Save, LPs, perp traders. A borrower near liquidation faces this every volatile day.
 
 **What does it improve?** Today a borrower sees a health number on each protocol's own dashboard and has to work out the fix alone. Steady reads every protocol at once, explains the risk in plain words, and prepares the transaction that fixes it, simulated before you see it.
+
+**What does it cost and earn?** On Virtuals ACP a wallet check sells for $0.50. Telegraph answers for it cost about $0.02 and gas about $0.008, so each check keeps about 96% ([books](https://steady-api-production-df2c081e.up.railway.app/acp/books)). Both paid jobs so far came from my own test agent.
 
 **What does it do today?** Everything above is live on mainnet reads. Telegraph answers cost $0.01 to $0.02 each in test USDC, with up to a few per wallet check; a small wallet takes 10 to 30 seconds, a very large one can take over a minute.
 

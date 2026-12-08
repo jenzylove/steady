@@ -55,7 +55,7 @@ export default function MinerPage() {
   return (
     <div className="wrap page">
       <div className="page-head">
-        <span className="kicker">Telegraph miner · registration 6203 · miner id 7420317</span>
+        <span className="kicker">Telegraph miner · registrations 6203 and 6259</span>
         <h1 className="display page-title">How deep is this pool, really?</h1>
         <p className="ink2 big">Steady runs a miner on Telegraph. When any app asks how many dollars sit in a Solana pool, Steady reads the pool&apos;s own two vaults on chain at one slot, prices them, and answers with the slot it read. No third party index in between, and it refuses rather than guess.</p>
       </div>
@@ -150,6 +150,7 @@ export default function MinerPage() {
             <dl className="facts">
               <dt>Registration</dt><dd>6203</dd>
               <dt>Telegraph miner id</dt><dd><a className="hash" href={`${NODE}/api/miners?limit=5000`} target="_blank" rel="noreferrer">7420317</a></dd>
+              <dt>Second registration</dt><dd>6259, miner id 9620316, made from my Anjoman account for the Miners track (wallet 0xfe7a…a0aa). Same miner, same address.</dd>
               <dt>Serves</dt><dd>LIQUIDITY_DEPTH_VERIFY_GENERAL</dd>
               <dt>Registry</dt><dd><a className="hash" href={`https://sepolia.etherscan.io/address/${DIAMOND}`} target="_blank" rel="noreferrer">Ethereum Sepolia Diamond {short(DIAMOND, 6, 4)}</a></dd>
               <dt>Registration tx</dt><dd><a className="hash" href={`https://sepolia.etherscan.io/tx/${REG_TX}`} target="_blank" rel="noreferrer">{short(REG_TX, 10, 6)}</a></dd>

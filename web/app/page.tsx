@@ -22,7 +22,7 @@ const FAQ = [
   { q: "Do I need to connect a wallet to look?", a: "No. Paste any address and Steady reads it. You connect Phantom only when you want to sign a fix for your own wallet." },
   { q: "What is Telegraph, and why ask miners at all?", a: "Telegraph is a network where independent miners sell answers to questions, each with a receipt. Steady reads balances, loans and pools from the chain itself. It pays miners for what the chain cannot know, like protocol news and sanctions lists. For a lending rate it asks several miners and drops any answer far from the public rate, so a single wrong answer cannot steer you." },
   { q: "What happens when a miner is wrong?", a: "The answer is struck out and kept as evidence with the reason. In our own paid tests one miner said marginfi pays 330% on USDC, and one said $3.5M for an Orca pool that holds about $18M. Neither would have moved a cent." },
-  { q: "How do I know the numbers are right?", a: "Steady's health number matched Kamino's own within 0.5% on 14 real loans, and marginfi's within 0.41% on 12. Every recommendation also comes as a signed memo listing each read and each miner answer, so you can check it yourself." },
+  { q: "How do I know the numbers are right?", a: "Steady's health number matched Kamino's own within 0.5% on 14 real loans, and marginfi's within 0.41% on 12, each read at the same moment on Nov 26. Every recommendation also comes as a signed memo listing each read and each miner answer, so you can check it yourself." },
   { q: "Does Steady keep working after I close the tab?", a: "Yes, if you want it to. Tap Watch this wallet after a read and the Steady Telegram bot rereads it every 15 minutes. It messages you only when a risk is new or gets worse, with the fix ready to sign. The numbers at the top of this page are live counts of that work." },
   { q: "What does it cost?", a: "Checking a wallet is free, up to 20 checks a day. Steady pays the miners. Payments to Telegraph run on its testnet until Telegraph mainnet; every read of your wallet is real Solana mainnet." },
   { q: "Is this investment advice?", a: "No. Steady shows you facts about your own positions and a fix you can choose to sign. Code decides every finding and every fix, and the words come from those same rules. No language model writes your advice." },
@@ -133,7 +133,7 @@ export default function Home() {
           <div className="trio">
             <Reveal className="trio-i">
               <span className="num-xl">0.5%</span>
-              <p className="ink2">Steady&apos;s loan health matched Kamino&apos;s own number within half a percent on 14 real loans.</p>
+              <p className="ink2">Steady&apos;s loan health matched Kamino&apos;s own number within half a percent on 14 real loans, read at the same moment on Nov 26. Read a few seconds apart, as the live app does, the gap can be a little wider.</p>
             </Reveal>
             <Reveal className="trio-i" delay={120}>
               <span className="num-xl"><span className="strike">330%</span></span>
@@ -184,7 +184,7 @@ export default function Home() {
           <Reveal className="split">
             <div>
               <p className="ink2 big">Steady also sells one answer to every app on Telegraph: how much money sits in a Solana pool right now, read from the pool&apos;s own vaults on Orca, Raydium, Meteora, Byreal, BisonFi, Scorch and Manifest. No third party index in between.</p>
-              <p className="mute" style={{ marginTop: 18, fontSize: 15 }}>Registration 6203, Telegraph miner id 7420317, serving pool liquidity checks.</p>
+              <p className="mute" style={{ marginTop: 18, fontSize: 15 }}>Registrations 6203 (miner id 7420317) and 6259 (miner id 9620316, made from my Anjoman account for the Miners track), both pointing at the same miner, serving pool liquidity checks.</p>
               <Link href="/miner" className="btn btn-ghost" style={{ textDecoration: "none", marginTop: 26 }}><span className="bub" /> See the live board</Link>
             </div>
             <MinerLive />

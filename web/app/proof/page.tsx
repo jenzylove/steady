@@ -81,7 +81,7 @@ export default function ProofPage() {
         <section style={{ marginTop: 56 }}>
           <span className="kicker">Loans at the edge</span>
           <h2 className="display" style={{ fontSize: "clamp(30px, 3.6vw, 48px)", marginTop: 8 }}>{edge.tracked} Kamino loans within reach of liquidation, {usd(edge.trackedDebtUsd)} of debt</h2>
-          <p className="ink2" style={{ marginTop: 10, maxWidth: 820 }}>Every 3 hours Steady sweeps the Kamino main market for loans with health under 1.12, notes when it first saw each one, then checks the chain for a liquidation of that loan. {edge.liquidated ? `${edge.liquidated} were liquidated after Steady flagged them, ${usd(edge.liquidatedDebtUsd)} of debt. Had a guard been armed on them, it would have tried to send the rescue before that.` : "None has been liquidated since Steady first saw it."} Tracking since {edge.since ? when(edge.since) : "now"}.</p>
+          <p className="ink2" style={{ marginTop: 10, maxWidth: 820 }}>Every 3 hours Steady sweeps the Kamino main market for loans with health under 1.12, notes when it first saw each one, then checks the chain for a liquidation of that loan. {edge.liquidated ? `${edge.liquidated} were liquidated after Steady flagged them, ${usd(edge.liquidatedDebtUsd)} of debt. None of them had a guard armed, so this counts warnings that came before the loss, not rescues.` : "None has been liquidated since Steady first saw it."} Tracking since {edge.since ? when(edge.since) : "now"}.</p>
           {edge.loans.filter((l) => l.liquidated).length > 0 && (
             <ul className="reasons" style={{ marginTop: 16 }}>
               {edge.loans.filter((l) => l.liquidated).sort((a, b) => b.debtUsd - a.debtUsd).slice(0, 12).map((l) => (
