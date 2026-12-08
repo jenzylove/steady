@@ -16,7 +16,7 @@ Steady reads everything a Solana wallet holds from mainnet, buys what the chain 
 <p align="center">
 <img alt="Telegraph Season II" src="https://img.shields.io/badge/Telegraph-Season%20II-c6f432">
 <img alt="Solana mainnet reads" src="https://img.shields.io/badge/Solana-mainnet%20reads-14F195">
-<img alt="tests" src="https://img.shields.io/badge/tests-205%20passing-informational">
+<img alt="tests" src="https://img.shields.io/badge/tests-210%20passing-informational">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-lightgrey">
 </p>
 
@@ -35,7 +35,7 @@ Steady reads everything a Solana wallet holds from mainnet, buys what the chain 
 | Puts idle SOL to work, including a direct stake with P2P.org's validator | Use case 46 | [Check a wallet](https://steady.jdollar.site/app) | [Line by line](docs/use-case-46.md) |
 | Finds every stablecoin you hold, tells you if any is at risk, and prepares the swap to a safer one | Use case 51 | [Check my dollars](https://steady.jdollar.site/stablecoins) | [Line by line](docs/use-case-51.md) |
 | Checks the validator holding your SOL | Use case 47 | [Check a validator](https://steady.jdollar.site/validator) | [Line by line](docs/use-case-47.md) |
-| Answers Solana pool depth for every app on Telegraph | Miners track | [Miner](https://steady.jdollar.site/miner) | [Call it](#for-builders) |
+| Answers pool depth for every app on Telegraph: Solana, plus Ethereum, Base, Arbitrum, Optimism, Avalanche, BNB Chain and Polygon | Miners track | [Miner](https://steady.jdollar.site/miner) | [Call it](#for-builders) |
 
 Both paid Virtuals jobs so far were bought by our own test agent. The P2P.org and marginfi paths are live and tested on mainnet; no real stake or marginfi Guard has been signed yet.
 
@@ -140,7 +140,7 @@ Requires Node 22+, a Helius key, and an EVM key holding a little Base Sepolia te
 git clone https://github.com/jenzylove/steady && cd steady
 npm install          # on Windows add --force (one optional dependency is Linux only)
 cp .env.example .env # fill HELIUS_API_KEY, TELEGRAPH_PAYER_KEY, MEMO_SIGNER_KEY
-npm test             # 205 tests, live tests skipped
+npm test             # 210 tests, live tests skipped
 npm run api          # http://localhost:8788
 ```
 
@@ -157,7 +157,7 @@ curl -s -X POST localhost:8788/advise -H 'content-type: application/json' \
 npx tsx scripts/probe-audit.ts http://localhost:8788
 ```
 
-Error cases: a non Solana address returns 400; more than the free daily runs returns 429; the miner returns 404 `unknown_pool` for a pool name it does not know and 400 `unsupported_pool` for an address that is not an Orca, Raydium, Meteora, Byreal, BisonFi, Scorch or Manifest pool (Scorch and Manifest answers carry a note: Scorch vaults are shared across its pools, and a Manifest vault holds the whole order book); a chain other than Solana returns 400 `unsupported_chain`.
+Error cases: a non Solana address returns 400; more than the free daily runs returns 429; the miner returns 404 `unknown_pool` for a pool name it does not know and 400 `unsupported_pool` for an address that is not an Orca, Raydium, Meteora, Byreal, BisonFi, Scorch or Manifest pool (Scorch and Manifest answers carry a note: Scorch vaults are shared across its pools, and a Manifest vault holds the whole order book); a chain the miner does not read returns 400 `unsupported_chain`. On Ethereum, Base, Arbitrum, Optimism, Avalanche, BNB Chain and Polygon the miner finds the pool by address, or by name through DexScreener or GeckoTerminal search, then reads the tokens the pool itself holds at one block (token0 and token1, or Curve coins) and prices them with DefiLlama; the search sites only find the pool, the number comes from the chain, and their own figure is returned beside it for comparison only.
 
 The web app is in [web/](web/) (`cd web && npm install && npm run dev`, set `NEXT_PUBLIC_API_URL`). The miner runs with `npm run miner`, the bot with `npm run bot`.
 

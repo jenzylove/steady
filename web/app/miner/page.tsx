@@ -157,6 +157,7 @@ export default function MinerPage() {
               <dt>Manifest</dt><dd><a className="hash" href={`${MINER_BASE}/steady-liquidity.yaml`} target="_blank" rel="noreferrer">steady-liquidity.yaml</a></dd>
               <dt>Live at</dt><dd><a className="hash" href={`${MINER_BASE}/liquidity?pool=Orca%20SOL/USDC&chain=solana`} target="_blank" rel="noreferrer">{MINER_BASE.replace("https://", "")}</a></dd>
               <dt>Request</dt><dd>GET /liquidity?pool=&lt;name or address&gt;&amp;chain=solana</dd>
+              <dt>Other chains</dt><dd>ethereum, base, arbitrum, optimism, avalanche, bsc and polygon: the tokens the pool itself holds at one block, priced by DefiLlama</dd>
             </dl>
 
             <h3 className="display" style={{ fontSize: 28, margin: "40px 0 14px" }}>Teaching the network</h3>

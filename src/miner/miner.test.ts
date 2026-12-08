@@ -81,13 +81,14 @@ describe("handler on recorded data", () => {
 
   it("rejects other chains and missing params with 400, never a number", async () => {
     const handle = createHandler({ ctx: () => recorded("pool-orca").ctx });
-    for (const [pool, chain] of [[ORCA, "ethereum"], ["0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640", "ethereum"], [null, "solana"], [ORCA, null], ["Orca FOO/BAR", "solana"]] as const) {
+    for (const [pool, chain] of [[ORCA, "tron"], ["0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640", "tron"], [null, "solana"], [ORCA, null], ["Orca FOO/BAR", "solana"]] as const) {
       const r = await handle(pool, chain);
       expect([400, 404]).toContain(r.status);
       expect(r.body.liquidity_usd).toBeUndefined();
       expect(String(r.body.reason).length).toBeGreaterThan(10);
     }
-    expect((await handle(ORCA, "base")).status).toBe(400);
+    expect((await handle(ORCA, "base")).status).toBe(404);
+    expect((await handle(ORCA, "tron")).status).toBe(400);
   });
 
   it("maps unpriced tokens to 422 and unsupported accounts to 400", async () => {
@@ -120,7 +121,7 @@ describe("http server", () => {
       const ok = await fetch(`${base}/liquidity?pool=${encodeURIComponent("Orca SOL/USDC")}&chain=solana`);
       expect(ok.status).toBe(200);
       expect(((await ok.json()) as any).liquidity_usd).toBeGreaterThan(1_000_000);
-      expect((await fetch(`${base}/liquidity?pool=${ORCA}&chain=ethereum`)).status).toBe(400);
+      expect((await fetch(`${base}/liquidity?pool=${ORCA}&chain=tron`)).status).toBe(400);
       expect((await fetch(`${base}/nope`)).status).toBe(404);
       await fetch(`${base}/liquidity?pool=${encodeURIComponent("Orca SOL/USDC")}&chain=solana`, { headers: { "x-steady-board": "1" } });
       const st = (await (await fetch(`${base}/stats`)).json()) as any;
@@ -190,7 +191,7 @@ describe("pair names the table does not list", () => {
     expect(unknownToken.status).toBe(404);
     expect(String(unknownToken.body.reason)).toMatch(/unknown token 'FOO', 'BAR'/);
     expect((await none("Orca SOL/USDC 0.3%", "solana")).status).toBe(404);
-    const eth = await none("Uniswap ETH/USDC", "ethereum");
+    const eth = await none("SunSwap TRX/USDT", "tron");
     expect(eth).toMatchObject({ status: 400, body: { error: "unsupported_chain" } });
   });
 });

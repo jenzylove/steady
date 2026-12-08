@@ -7,6 +7,7 @@ import type { AdapterContext } from "../engine/types.js";
 import { poolLiquidity, SUPPORTED_DEXES, type PoolLiquidity } from "../engine/pools/liquidity.js";
 import { isSolanaChain, parseAsk, resolvePool } from "./pools.js";
 import { discoverPools, TOKEN_MINTS, tokenMint } from "./discover.js";
+import { evmChain, evmLiquidity, type EvmDeps } from "./evm.js";
 
 export interface MinerDeps {
   ctx: () => AdapterContext;
@@ -15,6 +16,8 @@ export interface MinerDeps {
   discover?: (mints: string[], dex: string | undefined) => Promise<string[]>;
   cacheMs?: number;
   now?: () => number;
+  /** Reads EVM pools; tests pass a fake fetch. */
+  evm?: EvmDeps;
 }
 
 export interface Reply {
@@ -95,6 +98,25 @@ export function createHandler(deps: MinerDeps) {
     return p;
   }
 
+  /** EVM pools go through the same 30 second cache, keyed by chain and the words asked. */
+  function cachedEvm(pool: string, chain: string): Promise<Reply> {
+    const key = `evm:${evmChain(chain)!.key}:${pool.trim().toLowerCase()}`;
+    const hit = cache.get(key);
+    if (hit && clock() - hit.at < ttl) return Promise.resolve(hit.reply);
+    let p = inflight.get(key);
+    if (!p) {
+      p = evmLiquidity(pool, chain, { now: clock, ...deps.evm })
+        .catch((e): Reply => ({ status: 502, body: { error: "upstream_error", reason: String((e as Error).message ?? e).slice(0, 200) } }))
+        .then((reply) => {
+          if (reply.status === 200) { if (cache.size > 500) cache.clear(); cache.set(key, { at: clock(), reply }); }
+          return reply;
+        })
+        .finally(() => inflight.delete(key));
+      inflight.set(key, p);
+    }
+    return p;
+  }
+
   /** A name the table does not know: look the pair up live and answer with the deepest pool that can be read. */
   async function byPair(pool: string): Promise<Reply | null> {
     const ask = parseAsk(pool);
@@ -114,9 +136,10 @@ export function createHandler(deps: MinerDeps) {
 
   return async function handle(pool: string | null, chain: string | null): Promise<Reply> {
     if (!pool) return { status: 400, body: { error: "missing_param", reason: "pool is required" } };
-    if (!chain) return { status: 400, body: { error: "missing_param", reason: "chain is required; this miner serves solana" } };
+    if (!chain) return { status: 400, body: { error: "missing_param", reason: "chain is required, for example solana or ethereum" } };
     if (!isSolanaChain(chain)) {
-      return { status: 400, body: { error: "unsupported_chain", reason: `chain '${chain}' is not served; this miner reads Solana pools only (chain=solana)` } };
+      if (evmChain(chain)) return cachedEvm(pool, chain);
+      return { status: 400, body: { error: "unsupported_chain", reason: `chain '${chain}' is not served; this miner reads solana, ethereum, base, arbitrum, optimism, avalanche, bsc and polygon` } };
     }
     const res = resolvePool(pool);
     if (res.ok) return cached(res.address, res.name);
